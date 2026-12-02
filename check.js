@@ -1,4 +1,3 @@
-// Run: node check.js   (from the project folder). Tests every credential; never prints secrets.
 import 'dotenv/config';
 import { Client } from '@notionhq/client';
 

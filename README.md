@@ -18,7 +18,11 @@
 Keep the bot running under a supervisor (pm2, systemd or Docker with restart) so it survives crashes. On boot it resumes from Notion and quietly re-creates any channel that was deleted.
 
 ## Server layout
-INFORMATION: `#rules #game-rules #faq #announcements #victory-board` · BATTLEFIELD: `#board-state #killfeed #world-forum #alliance-forum #jury` · PLAYER ROOMS: `#player-01…15` · HOST OPERATIONS: `#main-control #masterlogger` · ARCHIVE: `#game-results`
+INFORMATION `#rules` `#game-rules` `#faq` `#announcements` `#victory-board`
+BATTLEFIELD: `#board-state` `#killfeed` `#world-forum` `#alliance-forum #jury`
+PLAYER ROOMS: `#player-01…15`
+HOST OPERATIONS: `#main-control #masterlogger`
+ARCHIVE: `#game-results`
 
 Rules/FAQ/alliance/jury text lives in `content/*.md` (edit, then Game State → Re-post rules).
 

@@ -1,0 +1,170 @@
+// Notion persistence. Live state is in memory; every change is written through by one
+// background worker (Notion allows ~3 requests/second).
+import { Client } from '@notionhq/client';
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const title = (v) => ({ title: [{ text: { content: String(v).slice(0, 200) } }] });
+const text = (v) => {
+  const s = String(v), parts = [];
+  for (let i = 0; i < Math.max(s.length, 1); i += 1900) parts.push({ text: { content: s.slice(i, i + 1900) } });
+  return { rich_text: parts };
+};
+const txt = (p) => (p.title || p.rich_text || []).map((x) => x.plain_text).join('');
+
+export class Store {
+  constructor() {
+    this.n = new Client({ auth: process.env.NOTION_TOKEN, notionVersion: '2022-06-28' });
+    this.db = {
+      players: process.env.NOTION_DB_PLAYERS, votes: process.env.NOTION_DB_VOTES,
+      game: process.env.NOTION_DB_GAME, scores: process.env.NOTION_DB_SCORES, log: process.env.NOTION_DB_LOG,
+    };
+    this.statePage = null; this.infraPage = null; this.lastError = null; this.extraProps = false;
+    this.jobs = []; this.pending = new Set(); this.running = false;
+    this.onScoresSaved = null; // set by the Discord layer: called after the last queued score write
+  }
+
+  // ---------- worker ----------
+  _enqueue(key, fn) {
+    if (key && this.pending.has(key)) return; // job reads live data when it runs, so coalescing is safe
+    if (key) this.pending.add(key);
+    this.jobs.push({ key, fn });
+    this._drain();
+  }
+  async _drain() {
+    if (this.running) return;
+    this.running = true;
+    while (this.jobs.length) {
+      const { key, fn } = this.jobs.shift();
+      if (key) this.pending.delete(key);
+      for (let a = 0; a < 5; a++) {
+        try { await fn(); break; }
+        catch (e) { this.lastError = e.message; console.warn(`Notion write failed (${e.message}), retry ${a + 1}`); await sleep(1000 + a * 2000); }
+      }
+      await sleep(350);
+    }
+    this.running = false;
+  }
+  async _queryAll(database_id, extra = {}) {
+    const out = []; let cursor;
+    do {
+      const r = await this.n.databases.query({ database_id, page_size: 100, start_cursor: cursor, ...extra });
+      out.push(...r.results); cursor = r.has_more ? r.next_cursor : undefined;
+    } while (cursor);
+    return out;
+  }
+
+  // ---------- load ----------
+  async load() {
+    const meta = await this.n.databases.retrieve({ database_id: this.db.players });
+    this.extraProps = ['TankName', 'Username', 'ArtMessageId'].every((k) => k in meta.properties);
+    if (!this.extraProps) console.warn('⚠️ Players database has no TankName/Username/ArtMessageId columns. Run: npm run migrate-notion');
+    const players = (await this._queryAll(this.db.players)).filter((pg) => !pg.archived).map((pg) => {
+      const p = pg.properties;
+      return {
+        pageId: pg.id, name: txt(p.Name), id: txt(p.DiscordId), x: p.X.number, y: p.Y.number,
+        hearts: p.Hearts.number ?? 0, ap: p.AP.number ?? 0, invested: p.Invested.number ?? 0,
+        alive: p.Alive.checkbox, active: p.Active.checkbox, placement: p.Placement.number, seq: p.Seq.number,
+        tankName: p.TankName ? txt(p.TankName) || null : null, username: p.Username ? txt(p.Username) || null : null,
+        artMsgId: p.ArtMessageId ? txt(p.ArtMessageId) || null : null,
+      };
+    });
+    const votes = {};
+    for (const pg of await this._queryAll(this.db.votes)) {
+      const p = pg.properties, rnd = p.Round.number;
+      (votes[rnd] ??= {})[txt(p.Voter)] = txt(p.Target);
+    }
+    let state = null, infra = null;
+    for (const pg of await this._queryAll(this.db.game)) {
+      const key = txt(pg.properties.Key), val = txt(pg.properties.Value);
+      if (key === 'state') { this.statePage = pg.id; state = JSON.parse(val); }
+      else if (key === 'infra') { this.infraPage = pg.id; infra = JSON.parse(val); }
+    }
+    return { players, votes, state, infra };
+  }
+
+  // ---------- players ----------
+  _pprops(p) {
+    return {
+      Name: title(p.name), DiscordId: text(p.id), X: { number: p.x }, Y: { number: p.y },
+      Hearts: { number: p.hearts }, AP: { number: p.ap }, Invested: { number: p.invested },
+      Alive: { checkbox: p.alive }, Active: { checkbox: p.active },
+      Placement: { number: p.placement }, Seq: { number: p.seq },
+      ...(this.extraProps ? { TankName: text(p.tankName ?? ''), Username: text(p.username ?? ''), ArtMessageId: text(p.artMsgId ?? '') } : {}),
+    };
+  }
+  async createPlayer(p) {
+    const pg = await this.n.pages.create({ parent: { database_id: this.db.players }, properties: this._pprops(p) });
+    p.pageId = pg.id;
+  }
+  savePlayer(p) {
+    this._enqueue(`p${p.id}`, async () => {
+      if (!p.pageId) return this.createPlayer(p);
+      await this.n.pages.update({ page_id: p.pageId, properties: this._pprops(p) });
+    });
+  }
+
+  // ---------- state / votes / log ----------
+  saveState(state) {
+    this._enqueue('state', async () => {
+      const properties = { Key: title('state'), Value: text(JSON.stringify(state)) };
+      if (this.statePage) await this.n.pages.update({ page_id: this.statePage, properties });
+      else this.statePage = (await this.n.pages.create({ parent: { database_id: this.db.game }, properties })).id;
+    });
+  }
+  saveInfra(infra) {
+    this._enqueue('infra', async () => {
+      const properties = { Key: title('infra'), Value: text(JSON.stringify(infra)) };
+      if (this.infraPage) await this.n.pages.update({ page_id: this.infraPage, properties });
+      else this.infraPage = (await this.n.pages.create({ parent: { database_id: this.db.game }, properties })).id;
+    });
+  }
+  archivePlayer(p) { // lobby removal: drop the player's row
+    if (p.pageId) this._enqueue(null, () => this.n.pages.update({ page_id: p.pageId, archived: true }));
+  }
+  addVote(round, voter, target) {
+    this._enqueue(null, () => this.n.pages.create({
+      parent: { database_id: this.db.votes },
+      properties: { Voter: title(voter), Round: { number: round }, Target: text(target) },
+    }));
+  }
+  log(event, detail = '') {
+    this._enqueue(null, () => this.n.pages.create({
+      parent: { database_id: this.db.log }, properties: { Event: title(event), Detail: text(detail) },
+    }));
+  }
+
+  // ---------- victory board ----------
+  addScores(rows) { // rows: [id, name, victory, placement]
+    for (const [id, name, vic, plc] of rows) {
+      this._enqueue(null, async () => {
+        const found = await this._queryAll(this.db.scores, { filter: { property: 'DiscordId', rich_text: { equals: id } } });
+        if (found.length) {
+          const p = found[0].properties;
+          const v = (p.Victory.number ?? 0) + vic, pl = (p.Placement.number ?? 0) + plc, g = (p.Games.number ?? 0) + 1;
+          await this.n.pages.update({ page_id: found[0].id, properties: {
+            Player: title(name), Victory: { number: v }, Placement: { number: pl }, Total: { number: v + pl }, Games: { number: g } } });
+        } else {
+          await this.n.pages.create({ parent: { database_id: this.db.scores }, properties: {
+            Player: title(name), DiscordId: text(id), Victory: { number: vic }, Placement: { number: plc },
+            Total: { number: vic + plc }, Games: { number: 1 } } });
+        }
+      });
+    }
+    // Jobs run in order, so this one runs after every write above (the board must not repaint with stale data).
+    this._enqueue(null, async () => { await this.onScoresSaved?.(); });
+  }
+  async getScores(limit = 20) {
+    const rows = await this._queryAll(this.db.scores, { sorts: [{ property: 'Total', direction: 'descending' }] });
+    return rows.slice(0, limit).map((r) => {
+      const p = r.properties;
+      return { name: txt(p.Player), victory: p.Victory.number ?? 0, placement: p.Placement.number ?? 0, total: p.Total.number ?? 0, games: p.Games?.number ?? 0 };
+    });
+  }
+
+  // ---------- reset (keeps the victory board) ----------
+  async archiveGame() {
+    for (const d of ['players', 'votes'])
+      for (const pg of await this._queryAll(this.db[d]))
+        this._enqueue(null, () => this.n.pages.update({ page_id: pg.id, archived: true }));
+  }
+}

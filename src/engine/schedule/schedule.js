@@ -1,0 +1,88 @@
+// Daily schedule: clock helpers, window/reminder times, event list and the host-editable schedule.
+import { DateTime } from 'luxon';
+import { ok, fail } from '../util.js';
+import { hm, validTime, fmt12 } from '../time.js';
+
+export class ScheduleMethods {
+  // ---------- helpers ----------
+  // The clock is always the real clock: after a pause the state is simply re-evaluated against the current time.
+  now() { return DateTime.now().setZone(this.tz); }
+
+  at(dt, h) { return dt.set({ hour: Math.floor(h / 60), minute: h % 60, second: 0, millisecond: 0 }); }
+
+  // Today's map-release moment for 'n' (the start command opens the map at once if that moment has already passed).
+  mapTime() { const n = this.now(), t = this.at(n, hm(this.sch.mapRelease)); return n >= t ? n : t; }
+
+  // First window opening strictly after dt (a map opened at 8 PM Monday activates Tuesday 6 PM).
+  firstWindowAfter(dt) { const t = this.at(dt, hm(this.sch.windowStart)); return dt >= t ? t.plus({ days: 1 }) : t; }
+
+  windowText() { const s = this.sch, a = fmt12(s.windowStart), b = fmt12(s.windowEnd); return a.slice(-2) === b.slice(-2) ? `${a.slice(0, -3)}–${b}` : `${a} – ${b}`; }
+
+  startText() { return fmt12(this.sch.windowStart); }
+
+  endText() { return fmt12(this.sch.windowEnd); }
+
+  mapText() { return fmt12(this.sch.mapRelease); }
+
+  tallyText() { return fmt12(hm(this.sch.windowStart) - this.sch.tally); }
+
+  inWindow() { const n = this.now(), m = n.hour * 60 + n.minute, c = this.sch; return m >= hm(c.windowStart) && m < hm(c.windowEnd); }
+
+  nextEventTime() { // real time: map release (scheduled), first window (briefing) or the next daily event (active)
+    const st = this.state, at = (iso) => DateTime.fromISO(iso).setZone(this.tz);
+    if (st.status === 'scheduled' && st.mapAt) return at(st.mapAt);
+    if (st.status === 'briefing' && st.activateAt) return at(st.activateAt);
+    return st.status === 'active' ? this._nextEvent(this.now()).dt : null;
+  }
+
+  _notActiveMsg() {
+    const st = this.state, nt = this.nextEventTime(), rel = nt ? ` <t:${Math.floor(nt.toSeconds())}:R>` : '';
+    if (st.status === 'scheduled') return `The game is scheduled: the map opens${rel}.`;
+    if (st.status === 'briefing') return `The map is open, but actions unlock when the first operation window opens${rel}.`;
+    if (st.status === 'ended') return 'The game has ended.';
+    return 'No game is running.';
+  }
+
+  _events() {
+    const c = this.sch, st = hm(c.windowStart), en = hm(c.windowEnd);
+    return [[st - c.remindOpen, 'remind_open'], [st - c.tally, 'tally'], [st, 'daily'], [en - c.remindClose, 'remind_close'], [en, 'penalty']]
+      .sort((x, y) => x[0] - y[0]);
+  }
+
+  _nextEvent(after) {
+    const base = after.setZone(this.tz).startOf('day'), ev = this._events();
+    for (let off = 0; off < 3; off++)
+      for (const [min, name] of ev) {
+        const dt = this.at(base.plus({ days: off }), min);
+        if (dt > after) return { dt, name };
+      }
+  }
+
+  setSchedule(patch) {
+    return this.lock.run(async () => {
+      const c = { ...this.sch };
+      for (const k of ['windowStart', 'windowEnd', 'mapRelease']) if (patch[k] != null) {
+        if (!validTime(patch[k])) return fail(`"${patch[k]}" is not a valid time. Use 24-hour HH:MM, e.g. 18:00.`);
+        const [h, m] = String(patch[k]).trim().split(':').map(Number); c[k] = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+      }
+      for (const k of ['remindOpen', 'remindClose', 'tally']) if (patch[k] != null) {
+        const v = Number(patch[k]);
+        if (!Number.isInteger(v) || v < 0 || v > 600) return fail(`"${patch[k]}" is not a valid number of minutes (0–600).`);
+        c[k] = v;
+      }
+      const st = hm(c.windowStart), en = hm(c.windowEnd);
+      if (en <= st) return fail('The window must end after it starts, on the same day.');
+      if (c.remindOpen > st || c.tally > st) return fail('A reminder or the tally would fall before midnight. Use fewer minutes.');
+      if (c.remindClose >= en - st) return fail('The closing reminder must come after the window opens.');
+      this.state.schedule = c;
+      const g = this.state, now = this.now();
+      if (g.status === 'scheduled' && g.mapAt) g.mapAt = this.mapTime().toISO();
+      if (g.status === 'briefing' && g.mapOpenedAt) g.activateAt = this.firstWindowAfter(DateTime.fromISO(g.mapOpenedAt).setZone(this.tz)).toISO();
+      if (['briefing', 'active'].includes(g.status)) g.cursor = now.toISO(); // no replays of events the new times may have jumped over
+      this._saveState(); this.hooks.touchAll?.(); this.hooks.scheduleChanged?.();
+      this._log('schedule', JSON.stringify(c));
+      if (g.status !== 'lobby') await this.announce(`🕒 **The daily schedule changed.** Operation window ${this.windowText()}; reminders ${c.remindOpen} min before it opens and ${c.remindClose} min before it closes.`, { channel: 'announcements' });
+      return ok(`🕒 Schedule saved: window ${this.windowText()} · reminders ${c.remindOpen}/${c.remindClose} min · jury tally ${c.tally} min before opening (${this.tallyText()}) · map release ${this.mapText()} (${this.tz}).`);
+    });
+  }
+}

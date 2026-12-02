@@ -74,6 +74,9 @@ export class ScheduleMethods {
       if (en <= st) return fail('The window must end after it starts, on the same day.');
       if (c.remindOpen > st || c.tally > st) return fail('A reminder or the tally would fall before midnight. Use fewer minutes.');
       if (c.remindClose >= en - st) return fail('The closing reminder must come after the window opens.');
+      // Two events in the same minute would make the scheduler skip one of them (e.g. tally 0 hides the AP grant).
+      const mins = [st - c.remindOpen, st - c.tally, st, en - c.remindClose, en];
+      if (new Set(mins).size !== mins.length) return fail('Reminders and the jury tally must each fall on a different minute from each other, the window opening and the window closing (use at least 1 minute).');
       this.state.schedule = c;
       const g = this.state, now = this.now();
       if (g.status === 'scheduled' && g.mapAt) g.mapAt = this.mapTime().toISO();

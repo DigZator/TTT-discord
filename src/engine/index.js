@@ -45,7 +45,7 @@ export class Engine {
 
   _save(...ps) { ps.forEach((p) => { this.store.savePlayer(p); this.hooks.touch?.(p.id); }); }
 
-  _saveState() { this.store.saveState(this.state); }
+  _saveState() { this.store.saveState(() => this.state); } // a getter: a queued save must write the CURRENT state, even after a reset replaced the object
 
   _log(event, detail = '') { this.store.log(event, detail); this.hooks.log?.(`📒 **${event}** ${detail}`); }
 }

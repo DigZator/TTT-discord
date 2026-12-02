@@ -50,6 +50,4 @@ export class PauseMethods {
       return ok(`▶️ Resumed after ${mins} min. ${where}${skipped.length ? ` Skipped: ${skipped.join(', ')}.` : ''}${caught.length ? ` Caught up: ${caught.join(', ')}.` : ''}`);
     });
   }
-
-  /** Edits the daily schedule. patch: any of windowStart/windowEnd/mapRelease ("HH:MM") and remindOpen/remindClose/tally (minutes). */
 }

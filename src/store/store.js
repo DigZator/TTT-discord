@@ -34,11 +34,17 @@ export class Store {
     if (this.running) return;
     this.running = true;
     while (this.jobs.length) {
-      const { key, fn } = this.jobs.shift();
+      const job = this.jobs.shift(), { key, fn } = job;
       if (key) this.pending.delete(key);
-      for (let a = 0; a < 5; a++) {
-        try { await fn(); break; }
+      let done = false;
+      for (let a = 0; a < 5 && !done; a++) {
+        try { await fn(); done = true; }
         catch (e) { this.lastError = e.message; console.warn(`Notion write failed (${e.message}), retry ${a + 1}`); await sleep(1000 + a * 2000); }
+      }
+      if (!done) { // requeue at the back a few times (outage) instead of losing the write
+        const round = (job.round ?? 0) + 1;
+        if (round <= 3) { if (key) this.pending.add(key); this.jobs.push({ key, fn, round }); await sleep(10000); }
+        else console.error(`Notion write permanently failed${key ? ` (${key})` : ''}: ${this.lastError}`);
       }
       await sleep(350);
     }
@@ -106,7 +112,7 @@ export class Store {
   // ---------- state / votes / log ----------
   saveState(state) {
     this._enqueue('state', async () => {
-      const properties = { Key: title('state'), Value: text(JSON.stringify(state)) };
+      const properties = { Key: title('state'), Value: text(JSON.stringify(typeof state === 'function' ? state() : state)) };
       if (this.statePage) await this.n.pages.update({ page_id: this.statePage, properties });
       else this.statePage = (await this.n.pages.create({ parent: { database_id: this.db.game }, properties })).id;
     });
@@ -126,6 +132,13 @@ export class Store {
       parent: { database_id: this.db.votes },
       properties: { Voter: title(voter), Round: { number: round }, Target: text(target) },
     }));
+  }
+  replaceVoteId(oldId, newId) { // keeps stored votes in step with a player replacement
+    this._enqueue(null, async () => {
+      for (const [prop, kind] of [['Voter', 'title'], ['Target', 'rich_text']])
+        for (const pg of await this._queryAll(this.db.votes, { filter: { property: prop, [kind]: { equals: oldId } } }))
+          await this.n.pages.update({ page_id: pg.id, properties: { [prop]: prop === 'Voter' ? title(newId) : text(newId) } });
+    });
   }
   log(event, detail = '') {
     this._enqueue(null, () => this.n.pages.create({

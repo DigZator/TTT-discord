@@ -58,7 +58,8 @@ export class LifecycleMethods {
   newGame() {
     return this.lock.run(async () => {
       await this.store.archiveGame();
-      this.players.clear(); this.votes = {}; this.state = { ...defaultState(), schedule: this.state.schedule }; this._saveState(); // the schedule survives resets this.hooks.jury?.();
+      this.players.clear(); this.votes = {}; this.state = { ...defaultState(), schedule: this.state.schedule }; this._saveState(); // the schedule survives resets
+      this.hooks.jury?.();
       return ok('🔄 Game reset. Players can /join again. The victory board is kept.');
     });
   }

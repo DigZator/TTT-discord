@@ -60,6 +60,7 @@ export class RosterMethods {
         for (const k of Object.keys(rv)) delete rv[k];
         for (const [v, t] of moved) rv[v] = t;
       }
+      this.store.replaceVoteId?.(oldId, newId);
       st.pendingBonus = st.pendingBonus.map((x) => (x === oldId ? newId : x));
       if (st.peaceBy === oldId) st.peaceBy = newId;
       this._save(p); this._saveState(); this.hooks.jury?.();

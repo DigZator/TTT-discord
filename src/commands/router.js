@@ -8,6 +8,8 @@ const EPH = MessageFlags.Ephemeral;
 export function registerInteractions({ client, engine, server, host, store }) {
   const reply = (i, res) => i.reply({ content: res.msg, flags: EPH });
   const act = (i, label, fn) => server.perform(i, label, fn);
+  // Defer first: the engine lock can be busy for more than Discord's 3-second acknowledgment limit.
+  const run = async (i, label, fn) => { await i.deferReply({ flags: EPH }); const res = await act(i, label, fn); return i.editReply(res.msg); };
 
   client.on(Events.InteractionCreate, async (i) => {
     try {
@@ -16,7 +18,7 @@ export function registerInteractions({ client, engine, server, host, store }) {
         if (f.name !== 'target') return;
         const list = engine.targetsInRange(i.user.id, f.value);
         return await i.respond(list.length ? list.map((t) => ({ name: t.label.slice(0, 100), value: t.id }))
-          : f.value ? [] : [{ name: 'No tanks in your range', value: 'none' }]);
+          : f.value ? [] : [{ name: 'No tanks in your range', value: '__none__' }]);
       }
       if (i.isButton() || i.isStringSelectMenu() || i.isUserSelectMenu() || i.isModalSubmit()) {
         if (/^(d|m):/.test(i.customId)) return await server.dash(i);
@@ -49,17 +51,17 @@ export function registerInteractions({ client, engine, server, host, store }) {
           try { await server.art.setFromAttachment(uid, i.options.getAttachment('image')); return await i.editReply('✅ Display art updated.'); }
           catch (err) { return await i.editReply(`❌ ${err.message}`); }
         }
-        case 'status': return reply(i, await act(i, 'status', () => engine.status(uid)));
-        case 'move': return reply(i, await act(i, `move ${i.options.getString('direction')} ${i.options.getInteger('amount') ?? 1}`,
-          () => engine.move(uid, i.options.getString('direction'), i.options.getInteger('amount') ?? 1)));
-        case 'attack': return reply(i, await act(i, 'attack', () => engine.attack(uid, i.options.getString('target'))));
-        case 'upgrade-range': return reply(i, await act(i, `invest-range ${i.options.getInteger('ap')}`, () => engine.upgrade(uid, i.options.getInteger('ap'))));
-        case 'heal': return reply(i, await act(i, 'heal', () => engine.heal(uid)));
-        case 'transfer': return reply(i, await act(i, `transfer ${i.options.getInteger('ap')}`,
-          () => engine.transfer(uid, i.options.getString('target'), i.options.getInteger('ap'))));
-        case 'pass': return reply(i, await act(i, 'pass', () => engine.pass(uid)));
-        case 'vote': return reply(i, await act(i, 'vote', () => engine.vote(uid, i.options.getUser('target').id)));
-        case 'declare-world-peace': return reply(i, await act(i, 'declare-world-peace', () => engine.declarePeace(uid)));
+        case 'status': return run(i, 'status', () => engine.status(uid));
+        case 'move': return run(i, `move ${i.options.getString('direction')} ${i.options.getInteger('amount') ?? 1}`,
+          () => engine.move(uid, i.options.getString('direction'), i.options.getInteger('amount') ?? 1));
+        case 'attack': return run(i, 'attack', () => engine.attack(uid, i.options.getString('target')));
+        case 'upgrade-range': return run(i, `invest-range ${i.options.getInteger('ap')}`, () => engine.upgrade(uid, i.options.getInteger('ap')));
+        case 'heal': return run(i, 'heal', () => engine.heal(uid));
+        case 'transfer': return run(i, `transfer ${i.options.getInteger('ap')}`,
+          () => engine.transfer(uid, i.options.getString('target'), i.options.getInteger('ap')));
+        case 'pass': return run(i, 'pass', () => engine.pass(uid));
+        case 'vote': return run(i, 'vote', () => engine.vote(uid, i.options.getUser('target').id));
+        case 'declare-world-peace': return run(i, 'declare-world-peace', () => engine.declarePeace(uid));
         case 'board': {
           const me = engine.players.get(uid);
           server.view(i, 'board');

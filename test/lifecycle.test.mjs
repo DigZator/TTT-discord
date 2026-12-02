@@ -276,3 +276,21 @@ test('a successful attack rejects pending peace', async () => {
   assert.ok((await e.attack('u1', 'u2')).ok);
   assert.equal(e.state.peaceActive, false);
 });
+
+test('schedule: same-minute events are rejected (tally 0 would skip the AP grant)', async () => {
+  at('2026-12-07T15:00:00');
+  const { e } = await make();
+  assert.equal((await e.setSchedule({ tally: 0 })).ok, false);
+  assert.equal((await e.setSchedule({ remindOpen: 10 })).ok, false); // equals the tally minute
+  assert.equal((await e.setSchedule({ remindClose: 0 })).ok, false);
+  assert.equal((await e.setSchedule({ tally: 5 })).ok, true);
+});
+
+test('store gets a state getter so a queued save writes the current state after a reset', async () => {
+  at('2026-12-07T15:00:00');
+  let saved; const s = store(); s.saveState = (x) => { saved = x; };
+  const e = new Engine(s, { tz: TZ, announce: async () => {}, minPlayers: 2, maxPlayers: 3 });
+  await e.init(); e.hooks = {};
+  e._saveState(); e.state = { ...e.state, status: 'reset-marker' };
+  assert.equal(typeof saved, 'function'); assert.equal(saved().status, 'reset-marker');
+});

@@ -7,14 +7,17 @@ import { Server } from './discord/server.js';
 import { Host } from './host/host.js';
 import { commands } from './commands/definitions.js';
 import { registerInteractions } from './commands/router.js';
+import { ROOMS } from './discord/util.js';
+import { DateTime } from 'luxon';
 
 const env = process.env;
+if (!DateTime.now().setZone(env.TZ || 'Asia/Kolkata').isValid) { console.error(`Invalid TZ "${env.TZ}" in .env (use an IANA name such as Asia/Kolkata).`); process.exit(1); }
 const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.GuildMembers] }); // GuildMembers = privileged: enable it in the Developer Portal
 const store = new Store();
 const engine = new Engine(store, {
   tz: env.TZ || 'Asia/Kolkata',
   announce: (text, opts) => server.announce(text, opts),
-  minPlayers: Number(env.MIN_PLAYERS || 2), maxPlayers: Number(env.MAX_PLAYERS || 15),
+  minPlayers: Number(env.MIN_PLAYERS || 2), maxPlayers: Math.min(ROOMS, Number(env.MAX_PLAYERS || 15)), // there are only ROOMS player rooms
 });
 const server = new Server(client, engine, store, env);
 const host = new Host(server);

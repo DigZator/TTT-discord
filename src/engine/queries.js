@@ -53,6 +53,7 @@ export class QueryMethods {
           : `❌ Not cast yet — use /vote before ${this.tallyText()}.`;
         return ok(`💀 **${p.name}** — eliminated (placement #${p.placement})\n⚖️ Jury vote this round: ${vote}${next}`);
       }
+      if (st.status === 'ended') return ok(`🏁 The game has ended. **${p.name}**: ${p.alive ? `alive at ${tile(p.x, p.y)}` : `eliminated (placement #${p.placement})`}.`);
       const nx = THRESH.find((t) => t > p.invested);
       return ok(`**${p.name}** at **${tile(p.x, p.y)}**\n❤️ ${p.hearts}/${MAX_HEARTS} · ⚡ ${p.ap} AP · 🔭 range ${rangeOf(p)} ` +
         `(invested ${p.invested}${nx ? `, next at ${nx}` : ', max'})\n` +

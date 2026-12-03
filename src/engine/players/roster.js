@@ -4,9 +4,10 @@ import { ok, fail } from '../util.js';
 
 export class RosterMethods {
   // ---------- lobby ----------
-  // username = the Discord account name (private identity, shown to the host only).
+  // username = the Discord account name (public: shown in the join announcement and the killfeed identity message).
+  // slot     = the player's room number; it fixes the tank colour and is recorded in the join event for replays.
   // name     = the public tank name: the chosen tank name, or the username until one is chosen.
-  join(uid, username) {
+  join(uid, username, slot = null) {
     return this.lock.run(async () => {
       if (this.state.status !== 'lobby') return fail('The game has already started.');
       if (this.players.has(uid)) return fail('You already joined.');
@@ -16,6 +17,7 @@ export class RosterMethods {
         alive: true, active: false, placement: null, seq: null, pageId: null };
       await this.store.createPlayer(p);
       this.players.set(uid, p);
+      this._event('player.join', { uid, username, slot });
       return ok(`✅ You joined the game (${this.players.size}/${this.maxPlayers}). Your public name is **${name}**; change it in your room.`);
     });
   }
@@ -40,6 +42,7 @@ export class RosterMethods {
         tankName = name = clean;
       }
       const old = p.name; p.tankName = tankName; p.name = name;
+      this._event('name.change', { uid, old, name, tankName, host });
       this._save(p); this._log('tank-name', `${old} → ${name} (${p.username ?? '?'} ${uid})${host ? ' [by host]' : ''}`);
       this.hooks.renamed?.(uid);
       return ok(tankName ? `✅ Your tank is now called **${name}**.` : `✅ Tank name reset to **${name}**.`);
@@ -61,9 +64,10 @@ export class RosterMethods {
         for (const [v, t] of moved) rv[v] = t;
       }
       this.store.replaceVoteId?.(oldId, newId);
-      st.pendingBonus = st.pendingBonus.map((x) => (x === oldId ? newId : x));
+      if (st.pendingBonus && oldId in st.pendingBonus) { st.pendingBonus[newId] = st.pendingBonus[oldId]; delete st.pendingBonus[oldId]; }
       if (st.peaceBy === oldId) st.peaceBy = newId;
       this._save(p); this._saveState(); this.hooks.jury?.();
+      this._event('player.replace', { from: oldId, to: newId, username: newUsername });
       return ok(`Replaced with **${newUsername}**; the tank's state was kept.`);
     });
   }
@@ -74,10 +78,11 @@ export class RosterMethods {
       if (!p) return fail('That slot has no player.');
       if (this.isPre()) { // nobody has acted yet: the player is simply dropped and the slot freed
         this.players.delete(uid); this.store.archivePlayer(p); this.hooks.jury?.();
+        this._event('player.remove', { uid, mode: 'dropped' });
         return ok(`Removed **${p.name}** before the game started.`);
       }
       if (p.alive) {
-        this._eliminate(p, this.living().length - 1);
+        this._eliminate(p, this.living().length - 1, 'removed');
         await this.announce(`🚫 **${p.name} was removed from the game by the host.**`);
         await this._checkSolo();
       }

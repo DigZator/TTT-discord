@@ -10,7 +10,7 @@ export class PauseMethods {
       if (!['scheduled', 'briefing', 'active'].includes(st.status)) return fail('There is no running or scheduled game to pause.');
       if (st.paused) return fail('The game is already paused.');
       st.paused = true; st.pausedAt = this.now().toISO(); this._saveState();
-      this._log('pause', 'game paused'); this.hooks.touchAll?.();
+      this._log('pause', 'game paused'); this._event('game.pause', {}); this.hooks.touchAll?.();
       await this.announce('⏸️ **The game has been paused by the host.**', { channel: 'announcements' });
       return ok('⏸️ Paused. Scheduled events and player actions are suspended.');
     });
@@ -35,12 +35,13 @@ export class PauseMethods {
           const { dt, name } = this._nextEvent(DateTime.fromISO(st.cursor).setZone(this.tz));
           if (dt > now) break;
           st.cursor = dt.toISO();
-          if (name === 'tally' || name === 'daily') { await this[`_ev_${name}`](0); caught.push(name); }
+          if (name === 'tally' || name === 'daily') { await this[`_ev_${name}`](0, false, dt); caught.push(name); }
           else if (name === 'penalty') skipped.push('inactivity penalty');
         }
       }
       st.cursor = now.toISO(); this._saveState();
       const mins = Math.round(gap.as('minutes')), nxt = this.nextEventTime();
+      this._event('game.resume', { minutes: mins, caught, skipped });
       this._log('resume', `paused ${mins} min; caught up: ${caught.join(', ') || 'nothing'}; skipped: ${skipped.join(', ') || 'nothing'}`); this.hooks.touchAll?.();
       const open = st.status === 'active' && this.inWindow();
       const where = open ? `The operation window is open until ${this.endText()}.`

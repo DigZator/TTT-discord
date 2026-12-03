@@ -4,13 +4,14 @@ import { Client } from '@notionhq/client';
 const notion = new Client({ auth: process.env.NOTION_TOKEN, notionVersion: '2022-06-28' });
 const T = { title: {} }, R = { rich_text: {} }, N = { number: {} }, C = { checkbox: {} };
 
-// Schemas for the 5 Notion Databases
+// Schemas for the 6 Notion Databases
 const schemas = {
   NOTION_DB_PLAYERS: ['TTT Players', { Name: T, DiscordId: R, X: N, Y: N, Hearts: N, AP: N, Invested: N, Alive: C, Active: C, Placement: N, Seq: N, TankName: R, Username: R, ArtMessageId: R }],
   NOTION_DB_VOTES: ['TTT Votes', { Voter: T, Round: N, Target: R }],
   NOTION_DB_GAME: ['TTT Game State', { Key: T, Value: R }],
   NOTION_DB_SCORES: ['TTT Victory Board', { Player: T, DiscordId: R, Victory: N, Placement: N, Total: N, Games: N }],
   NOTION_DB_LOG: ['TTT Log', { Event: T, Detail: R }],
+  NOTION_DB_EVENTS: ['TTT Events', { Seq: T, Type: R, Day: N, Data: R }],
 };
 
 // Creating each database one by one

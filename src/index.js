@@ -17,7 +17,7 @@ const store = new Store();
 const engine = new Engine(store, {
   tz: env.TZ || 'Asia/Kolkata',
   announce: (text, opts) => server.announce(text, opts),
-  minPlayers: Number(env.MIN_PLAYERS || 2), maxPlayers: Math.min(ROOMS, Number(env.MAX_PLAYERS || 15)), // there are only ROOMS player rooms
+  minPlayers: Number(env.MIN_PLAYERS || 6), maxPlayers: Math.min(ROOMS, Number(env.MAX_PLAYERS || 15)), // there are only ROOMS player rooms
 });
 const server = new Server(client, engine, store, env);
 const host = new Host(server);
@@ -31,10 +31,13 @@ engine.hooks = {
   mapRelease: () => server.releaseMap(),
   scheduleChanged: () => server.syncContent(['gamerules', 'faq', 'jury']).catch((e) => server.error(e, 'content sync')), // times in the rules text follow the schedule
   log: (text) => server.logTag('EVENT', text),
+  event: (ev) => server.onEvent(ev), // private player history + backups
 };
 
 process.on('unhandledRejection', (e) => server.error(e, 'unhandledRejection'));
 process.on('uncaughtException', (e) => server.error(e, 'uncaughtException'));
+
+if (engine.recovered?.length) server.logTag('RECOVERY', `The event log was ahead of Notion after the last stop; ${engine.recovered.length} value(s) corrected: ${engine.recovered.slice(0, 8).join('; ')}`);
 
 registerInteractions({ client, engine, server, host, store });
 

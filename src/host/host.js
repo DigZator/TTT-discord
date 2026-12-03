@@ -5,6 +5,7 @@ import { mixin } from '../engine/util.js';
 import { PanelMethods } from './panel.js';
 import { ArchiveMethods } from './archive.js';
 import { HandlerMethods } from './handler.js';
+import { ReplayMethods } from './replay.js';
 
 export class Host {
   constructor(server) { this.s = server; this.ui = new Map(); this.dirty = true; }
@@ -30,4 +31,4 @@ export class Host {
   }
 }
 
-mixin(Host, PanelMethods, ArchiveMethods, HandlerMethods);
+mixin(Host, PanelMethods, ArchiveMethods, HandlerMethods, ReplayMethods);

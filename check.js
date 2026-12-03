@@ -40,8 +40,9 @@ if (me.status === 200) {
 
 // ---------- notion ----------
 console.log('\n--- Notion ---');
+if (!env.NOTION_DB_EVENTS) console.log('⚠️  NOTION_DB_EVENTS is not set: the event log will live only in the local file (run npm run migrate-notion to create the Events database).');
 const notion = new Client({ auth: env.NOTION_TOKEN, notionVersion: '2022-06-28' });
-for (const k of ['PLAYERS', 'VOTES', 'GAME', 'SCORES', 'LOG']) {
+for (const k of ['PLAYERS', 'VOTES', 'GAME', 'SCORES', 'LOG', ...(env.NOTION_DB_EVENTS ? ['EVENTS'] : [])]) {
   try {
     const db = await notion.databases.retrieve({ database_id: env[`NOTION_DB_${k}`] });
     pass(`NOTION_DB_${k} ok ("${db.title?.[0]?.plain_text ?? ''}")`);

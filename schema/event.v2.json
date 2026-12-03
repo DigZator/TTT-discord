@@ -1,0 +1,71 @@
+{
+  "$comment": "Tank Turn Tactics event log, schema version 2. Field type tokens: string, int, number, boolean, object, array, any; append |null to allow null, or write enum:a,b,c. Unknown fields and unknown types are errors. Read by src/engine/schema.js; the human reference schema/EVENTS.md is generated from this file by tools/gen-event-docs.mjs.",
+  "version": 2,
+  "readableVersions": [1, 2],
+  "envelope": {
+    "required": {
+      "v": "int", "seq": "int", "ts": "string", "type": "string", "day": "int", "round": "int"
+    },
+    "optional": {
+      "recv_ts": "string", "cmd": "string", "step": "int", "actor": "string",
+      "input": "object", "outcome": "enum:ok,fail", "changes": "array", "state": "object", "key": "string"
+    },
+    "doc": {
+      "v": "Schema version (2).",
+      "seq": "Gapless order within the game, from 1. The only ordering key.",
+      "ts": "Server timestamp (ISO 8601). Strictly increasing within a game; for display and audit only.",
+      "recv_ts": "When the command arrived at the bot, before it waited for the engine lock (events caused by a command only).",
+      "cmd": "Command id. Every event produced by one user command shares it.",
+      "step": "1-based unit index inside a multi-step command (move.step).",
+      "actor": "The player who issued the command.",
+      "input": "The command as received (on the command's summary or failure event).",
+      "outcome": "ok or fail (on the command's summary or failure event).",
+      "changes": "Per-tank deltas: [{uid, set}] for changed fields, {uid, set, added:true} for new tanks, {uid, removed:true} for removed tanks.",
+      "state": "Changed game-state fields, as new values.",
+      "key": "Idempotency key of a scheduled effect, for example daily:2026-12-09."
+    }
+  },
+  "types": {
+    "game.start":      { "doc": "The Host started the game.", "required": { "players": "int", "grid": "int", "minPlayers": "int" }, "optional": { "expectedPlayers": "any" } },
+    "game.map":        { "doc": "The map was released and tanks placed.", "required": { "grid": "int", "firstWindow": "string" } },
+    "game.activate":   { "doc": "The first operation window opened.", "required": {} },
+    "game.end":        { "doc": "The game ended.", "required": { "kind": "string" }, "optional": { "scores": "array" } },
+    "game.reset":      { "doc": "A new game began; the log restarted.", "required": {} },
+    "game.pause":      { "doc": "The Host paused the game.", "required": {} },
+    "game.resume":     { "doc": "The Host resumed the game.", "required": { "minutes": "int", "caught": "array", "skipped": "array" } },
+    "schedule.change": { "doc": "The Host changed the daily schedule.", "required": { "schedule": "object" } },
+    "settings.change": { "doc": "The Host changed game settings.", "required": { "settings": "object" } },
+    "player.join":     { "doc": "A player joined.", "required": { "uid": "string", "username": "string|null" }, "optional": { "slot": "any" } },
+    "player.replace":  { "doc": "A tank moved to a different Discord account.", "required": { "from": "string", "to": "string", "username": "string|null" } },
+    "player.remove":   { "doc": "A player was removed before the game started.", "required": { "uid": "string", "mode": "string" } },
+    "name.change":     { "doc": "A tank was renamed.", "required": { "uid": "string", "name": "string" }, "optional": { "old": "any", "tankName": "any", "host": "any" } },
+    "action.move":     { "doc": "Command summary of a move. The tiles themselves are the move.step events under the same cmd.", "required": { "uid": "string", "dir": "string", "amount": "int" } },
+    "move.step":       { "doc": "One tile of a move. Carries the AP and position change for that tile.", "required": { "uid": "string", "dir": "string", "step": "int", "of": "int" } },
+    "action.attack":   { "doc": "A tank attacked another.", "required": { "uid": "string", "target": "string", "eliminated": "boolean" } },
+    "action.upgrade":  { "doc": "A tank invested AP in range.", "required": { "uid": "string", "amount": "int" } },
+    "action.heal":     { "doc": "A tank healed.", "required": { "uid": "string" } },
+    "action.transfer": { "doc": "A tank sent AP to another.", "required": { "uid": "string", "target": "string", "amount": "int" } },
+    "action.pass":     { "doc": "A tank passed (registered as active).", "required": { "uid": "string" } },
+    "action.fail":     { "doc": "A rejected command. Changes nothing.", "required": { "uid": "string", "action": "string", "reason": "string" }, "optional": { "args": "object" } },
+    "vote.cast":       { "doc": "A juror voted.", "required": { "uid": "string", "target": "string" } },
+    "peace.declare":   { "doc": "World Peace was declared.", "required": { "uid": "string" } },
+    "peace.reject":    { "doc": "An attack rejected World Peace.", "required": { "by": "string" } },
+    "eliminate":       { "doc": "A tank was eliminated.", "required": { "uid": "string", "cause": "string", "placement": "int" }, "optional": { "by": "string|null" } },
+    "jury.remind":     { "doc": "Jurors who had not voted were reminded.", "required": { "count": "int" } },
+    "jury.round":      { "doc": "Full record of one jury round, written just before the tally: who could vote, how each juror voted (null = did not vote), and votes that did not count.", "required": { "round": "int", "jurors": "array", "votes": "object", "counts": "object", "bonus": "object", "void": "object" } },
+    "jury.tally":      { "doc": "Jury tally: counted votes and bonus AP earned per tank.", "required": { "counts": "object", "bonus": "object" } },
+    "ap.daily":        { "doc": "Daily AP grant; grants[uid] = [base, jury bonus].", "required": { "grants": "object" } },
+    "penalty":         { "doc": "Inactivity penalty at the window close.", "required": { "lazy": "array", "dead": "array" }, "optional": { "skipped": "boolean" } },
+    "admin.revive":    { "doc": "The Host revived a tank.", "required": { "uid": "string", "hearts": "int", "ap": "int" } },
+    "admin.set":       { "doc": "The Host edited a tank value.", "required": { "uid": "string", "field": "string" }, "optional": { "before": "any", "after": "any" } },
+    "admin.flag":      { "doc": "The Host flagged a tank.", "required": { "uid": "string" }, "optional": { "reason": "string|null" } },
+    "sys.delta":       { "doc": "A change that no other event described (should be rare).", "required": {}, "optional": { "reason": "string" } },
+    "role.change":     { "doc": "A Discord game role was changed for a member.", "required": { "uid": "string", "to": "string" }, "optional": { "from": "array", "reason": "string" } },
+    "art.upload":      { "doc": "A tank's display art was set.", "required": { "uid": "string" }, "optional": { "msgId": "string" } },
+    "art.remove":      { "doc": "A tank's display art was removed.", "required": { "uid": "string" } },
+    "sched.run":       { "doc": "A scheduled operation ran, with its result.", "required": { "name": "string", "ok": "boolean" }, "optional": { "scheduled": "string", "lateMin": "number", "manual": "boolean", "error": "string", "skipped": "boolean" } },
+    "bot.error":       { "doc": "The bot caught an error.", "required": { "where": "string", "message": "string" } },
+    "bot.recover":     { "doc": "After an unclean stop the event log corrected stored values.", "required": { "fixed": "array" } },
+    "archive.step":    { "doc": "One step of the archive pipeline.", "required": { "step": "string", "ok": "boolean" }, "optional": { "source": "string", "detail": "string" } }
+  }
+}

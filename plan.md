@@ -7,7 +7,7 @@ This merges every decision so far, including your latest answers. Nothing has be
 The bot (Node.js with discord.js) runs the full Tank Turn Tactics rulebook, with Notion as the database. It is a hosted game: one trusted person holds the Host role and runs it. There is no hostless mode, so the earlier auto-start and auto-archive code is removed.
 
 - **Game rules:** unchanged (16×16 grid, 15 players, AP, range, jury, World Peace), except the start-AP and scoring changes in sections 6 and 9.
-- **Public identity:** each tank's name is its public identity on the board and killfeed. Discord usernames stay out of public view.
+- **Public identity:** each tank's name is its public identity on the board and killfeed. Discord usernames are public too (join announcement, killfeed identity message); see the update at the end.
 
 ## 2. Roles and permissions
 
@@ -262,3 +262,11 @@ It also hosts the display-art copies until the game is archived.
 7. **Schedule:** window start/end, both reminders, the tally lead time and the map release time are host-editable; time zone defaults to Asia/Kolkata.
 8. **Username** means the Discord account name (handle), not the server nickname.
 5. **Tank names do not lock.** They stay editable (Step 3), while art is also editable.
+
+## Update: colours, themes, repair-only setup, jury reminder, recap
+- **Identity is public:** tank name, tank colour and Discord account name are shown to everyone. A killfeed identity message (legend image + list) is posted at map release and after changes (batched, 3 quiet minutes).
+- **Colours:** 16 fixed colours by room slot (White, Light Gray, Gray, Black, Brown, Red, Orange, Yellow, Lime, Green, Cyan, Light Blue, Blue, Purple, Magenta, Pink). Every tank has a border in its colour (art or plain) plus a dark + light outline. Range shading uses the viewer's colour; in-range tanks get a dashed ring.
+- **Themes:** Navy (default), Charcoal, Parchment. The host picks the public board's theme; each player picks their own for private maps.
+- **Initialise / Repair:** full setup only in the lobby; in scheduled, briefing, active and ended games, and at every startup, only missing things are recreated. Re-post rules needs a typed CONFIRM.
+- **Jury reminder:** `remindJury` minutes before the tally, in `#jury`, pinging only jurors who have not voted; it is the optional third number in the Schedule form's reminders field (`0` = off).
+- **Recap:** posted once to `#announcements` when a game ends: result, standings, kill order, jury votes by round (names only).

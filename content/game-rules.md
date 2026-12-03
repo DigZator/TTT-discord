@@ -1,17 +1,19 @@
 # 🎮 Tank Turn Tactics: Rulebook
 
 ## The board
-A **16×16 grid** (columns A–P, rows 1–16, row 1 at the top). Up to **15 tanks**. Spawn tiles are random and stay hidden until the map is released.
+A square grid sized to the number of players: **{{grid}} this game** (columns A–{{lastcol}}, rows 1–{{size}}, row 1 at the top). The host can adjust it before the game starts. A game needs at least **{{minplayers}} players** and holds up to **15 tanks**. Spawn tiles are random and stay hidden until the map is released.
 
 ## Starting values
 **3 hearts** (max 4), **range 2**, **2 AP**.
 
 ## Action Points (AP)
 - Every living tank gets **+1 AP at {{start}}** each day. The first {{start}} only activates the game and grants no AP.
-- A tank with **3 or more jury votes** (counted at {{tally}}) gets **+1 bonus AP** at {{start}}.
+- **Jury bonus:** every complete group of **3 jury votes** a living tank received (counted at {{tally}}) gives it **+1 bonus AP** at {{start}}: 0–2 votes = 0, 3–5 = 1, 6–8 = 2, 9–11 = 3, and so on. There is no cap.
 
 ## Operation window: {{window}} daily
-You can only act during the window. Actions are processed immediately, in the order the bot receives them.
+You can only act during the window.
+
+**Several actions per window:** you may take as many actions as you like during the window, as long as you have enough AP and each action is valid. Actions are resolved immediately, in the order the bot receives them; they are not queued. An invalid action does not cost AP and does not count as activity.
 
 | Action | Cost | Effect |
 |---|---|---|
@@ -44,3 +46,28 @@ Tanks eliminated at the same moment by the penalty share the best rank of their 
 
 ## Channels
 `#board-state` (live map) · `#killfeed` (public events) · `#world-forum` (open chat) · `#alliance-forum` (private threads, opens with the map) · `#announcements` (official messages).
+
+## Glossary
+**AP (Action Points):** the currency for moving, attacking, healing and investing. Unspent AP carries over.
+
+**Operation window:** the daily period ({{window}}) in which actions are accepted.
+
+**Range:** how far a tank can attack or transfer, in tiles. Starts at 2; raised by investing AP.
+
+**Manhattan distance:** distance counted as |dx| + |dy|, with no diagonal shortcuts. Range uses it.
+
+**Successful action:** any accepted action (move, attack, heal, invest, transfer or pass). It counts as activity for the inactivity penalty.
+
+**Inactivity penalty:** −1 heart at the end of a window for every tank that took no successful action.
+
+**Elimination:** a tank reaching 0 hearts. It leaves the board and joins the jury.
+
+**Jury round:** one voting cycle: eliminated players vote during the day, votes are counted at {{tally}} and the bonus AP is paid when the next window opens.
+
+**World Peace:** the 72-hour truce a tank can declare when 3 or fewer tanks remain.
+
+**Collective loss:** the inactivity penalty eliminates every remaining tank at once: nobody scores.
+
+**Placement points:** points for finishing position (1st 100, 2nd 50 …). Used when one tank remains.
+
+**Masterlogger:** the host-only audit log of every action, failure and system event. Your own history is posted privately in your player room.

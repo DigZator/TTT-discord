@@ -1,4 +1,5 @@
 // Posts the rules, game rules, FAQ, alliance and jury text (times follow the schedule).
+import { COLS } from '../../engine/index.js';
 import path from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -24,7 +25,7 @@ export class ContentMethods {
       const ch = await this.chan(key); if (!ch) continue;
       const msgs = await ch.messages.fetch({ limit: 100 }).catch(() => null);
       if (msgs) for (const m of msgs.filter((m) => m.author.id === this.client.user.id).values()) { await m.delete().catch(() => {}); await sleep(250); }
-      const e = this.engine, vars = { window: e.windowText(), start: e.startText(), end: e.endText(), tally: e.tallyText(), map: e.mapText(), tz: e.tz };
+      const e = this.engine, vars = { window: e.windowText(), start: e.startText(), end: e.endText(), tally: e.tallyText(), map: e.mapText(), tz: e.tz, grid: `${e.gridSize()}×${e.gridSize()}`, size: String(e.gridSize()), lastcol: COLS[e.gridSize() - 1], minplayers: String(e.minPlayers) };
       const text = (await readFile(path.join(CONTENT_DIR, file), 'utf8')).replace(/\{\{(\w+)\}\}/g, (m, k) => vars[k] ?? m); // schedule times come from the editable schedule
       for (const part of chunkText(text)) { await ch.send({ content: part, allowedMentions: NOPING }); await sleep(350); }
     }

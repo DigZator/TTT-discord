@@ -1,13 +1,16 @@
 // Interaction router for every host button, select menu and modal.
 import { ButtonStyle } from 'discord.js';
+import { THEMES, THEME_LABELS } from '../render/board.js';
 import { tile, rangeOf } from '../engine/index.js';
 import { EPH, NOPING, pad, unix, btn, row } from '../discord/util.js';
 import { modal, CONFIRM, ok } from './util.js';
+import { hostText } from '../engine/describe.js';
 
 export class HandlerMethods {
   // ---------- interaction router ----------
   async handle(i) {
     if (!this.s.isHost(i)) return i.reply({ content: '🔒 Host only.', flags: EPH });
+    if (i.customId.startsWith('hr:')) return this.handleReplay(i);
     const id = i.customId, s = this.s, e = this.e, hid = i.user.id;
     const ui = this.ui.get(hid) ?? {}; this.ui.set(hid, ui);
     const slotRec = () => (ui.slot ? s.room(ui.slot) : null);
@@ -20,6 +23,12 @@ export class HandlerMethods {
     const log = (a, reason, b, c) => s.logHost(i, a, reason, b, c);
 
     try {
+      if (id === 'h:theme') {
+        const v = i.values[0]; if (!THEMES[v]) return await ok(i, '❌ Unknown theme.');
+        s.infra.boardTheme = v; s.saveInfra(); s.boardForce = true; log('board theme', THEME_LABELS[v]);
+        if (s.released) s.identityChanged(null); // the legend image follows the theme
+        return await ok(i, `🎨 The public board now uses the **${THEME_LABELS[v]}** theme.`);
+      }
       if (id === 'h:slot') { ui.slot = Number(i.values[0]); return await i.update(this.pmPayload(hid)); }
       if (id === 'h:user') { ui.user = i.values[0]; return await i.update(this.pmPayload(hid)); }
 
@@ -39,14 +48,22 @@ export class HandlerMethods {
             return await ok(i, '🗃️ Game archived to #game-results and the server is ready for the next game.');
           }
           case 'reset': { await i.deferReply({ flags: EPH }); await this.resetGame(); log('reset game (no archive)', reason); return await ok(i, '🔄 Game reset without archiving. Rooms are unassigned.'); }
+          case 'settings': {
+            await i.deferReply({ flags: EPH });
+            const f = (k) => i.fields.getTextInputValue(k).trim(), before = JSON.stringify(e.state.settings);
+            const r = await e.setSettings({ minPlayers: f('min'), gridSize: f('grid'), expectedPlayers: f('expected') });
+            if (r.ok) log('edit settings', reason, before, JSON.stringify(e.state.settings));
+            this.dirty = true; return await ok(i, r.ok ? r.msg : `❌ ${r.msg}`);
+          }
           case 'sched': {
             await i.deferReply({ flags: EPH });
             const f = (k) => i.fields.getTextInputValue(k).trim(), rem = f('remind').split(/[,\s/]+/).filter(Boolean);
-            if (rem.length !== 2) return await ok(i, '❌ Reminders: give two numbers, e.g. `20, 10` (minutes before the window opens, minutes before it closes).');
-            const before = e.sch, r = await e.setSchedule({ windowStart: f('start'), windowEnd: f('end'), remindOpen: rem[0], remindClose: rem[1], tally: f('tally'), mapRelease: f('map') });
+            if (rem.length < 2 || rem.length > 3) return await ok(i, '❌ Reminders: give two or three numbers, e.g. `20, 10, 15` (minutes before the window opens, before it closes, and before voting closes; the third is optional, 0 turns the jury reminder off).');
+            const before = e.sch, r = await e.setSchedule({ windowStart: f('start'), windowEnd: f('end'), remindOpen: rem[0], remindClose: rem[1], ...(rem[2] != null ? { remindJury: rem[2] } : {}), tally: f('tally'), mapRelease: f('map') });
             if (r.ok) log('edit schedule', reason, JSON.stringify(before), JSON.stringify(e.sch));
             this.dirty = true; return await ok(i, r.ok ? r.msg : `❌ ${r.msg}`);
           }
+          case 'content': { await i.deferReply({ flags: EPH }); await s.syncContent(); log('re-post rules content', reason); return await ok(i, '📜 Rules, game rules, FAQ, alliance and jury text re-posted.'); }
           case 'trig': { await i.deferReply({ flags: EPH }); const r = await e.trigger(arg); log(`trigger ${arg}`, reason); return await ok(i, r.msg); }
           case 'elim': { const r = await e.adminEliminate(rec?.uid); log(`eliminate ${rec?.uid}`, reason); return await ok(i, r.msg); }
           case 'revive': { const r = await e.adminRevive(rec?.uid); log(`revive ${rec?.uid}`, reason); return await ok(i, r.msg); }
@@ -63,7 +80,7 @@ export class HandlerMethods {
             const member = await s.guild.members.fetch(ui.user).catch(() => null);
             if (!member) return await ok(i, '❌ That user is not in this server.');
             const old = rec.uid, r = await e.replacePlayer(old, ui.user, member.user.username);
-            if (r.ok) { await s.unassignRoom(n, { keepThread: true }); await s.assignRoom(n, ui.user); }
+            if (r.ok) { await s.unassignRoom(n, { keepThread: true }); await s.assignRoom(n, ui.user); s.identityChanged(ui.user); }
             log(`replace ${old} → ${ui.user}`, reason); this.dirty = true; return await ok(i, r.msg);
           }
           case 'tname': { // host override of a tank name (empty resets to the default)
@@ -83,7 +100,6 @@ export class HandlerMethods {
       // ----- buttons -----
       switch (id) {
         case 'h:init': {
-          if (['scheduled', 'briefing', 'active'].includes(e.state.status)) return await ok(i, '❌ A game is scheduled or running. End it first.');
           await i.deferReply({ flags: EPH }); log('initialise game', '—');
           return await ok(i, await s.setup(hid));
         }
@@ -109,14 +125,37 @@ export class HandlerMethods {
         case 'h:sched': { const c = e.sch; return await i.showModal(modal('hm:sched', `Schedule (${e.tz})`, [
           { id: 'start', label: 'Operation window opens (24h HH:MM)', value: c.windowStart },
           { id: 'end', label: 'Operation window closes (24h HH:MM)', value: c.windowEnd },
-          { id: 'remind', label: 'Reminders: minutes before open, before close', value: `${c.remindOpen}, ${c.remindClose}` },
+          { id: 'remind', label: 'Reminders: before open, before close, jury', value: `${c.remindOpen}, ${c.remindClose}, ${c.remindJury}` },
           { id: 'tally', label: 'Jury tally: minutes before the window opens', value: String(c.tally) },
           { id: 'map', label: 'Map release time (24h HH:MM)', value: c.mapRelease }])); }
+        case 'h:settings': {
+          if (e.state.status !== 'lobby') return await ok(i, `❌ Settings are locked once the game has started (grid ${e.gridSize()}×${e.gridSize()}, minimum ${e.minPlayers}).`);
+          const st = e.state.settings ?? {}, g = e.gridInfo();
+          return await i.showModal(modal('hm:settings', 'Game settings', [
+            { id: 'min', label: 'Minimum players to start', value: String(e.minPlayers) },
+            { id: 'grid', label: `Grid size ${8}-${16} (empty = automatic)`, value: st.gridSize ? String(st.gridSize) : '', required: false, ph: `recommended ${g.recommended}` },
+            { id: 'expected', label: 'Expected number of players (optional)', value: st.expectedPlayers ? String(st.expectedPlayers) : '', required: false }]));
+        }
+        case 'h:replay': { // read-only replay of the current game's event log
+          await i.deferReply({ flags: EPH });
+          return await this.startReplay(i, e.events, 'this game');
+        }
+        case 'h:backup': {
+          await i.deferReply({ flags: EPH });
+          const r = await s.runBackup('host'); log('backup now', '—');
+          return await ok(i, r ? `💾 Backup posted to the backups thread in #masterlogger: \`${r.name}\`` : '❌ The backup failed (see #masterlogger).');
+        }
+        case 'h:hist': {
+          const r = await needPlayer(); if (!r) return;
+          const p = e.players.get(r.uid), nm = (id) => e.players.get(id)?.name ?? id;
+          const lines = e.eventsFor(r.uid).slice(-25).map((ev) => `\`#${ev.seq}\` <t:${Math.floor(new Date(ev.ts).getTime() / 1000)}:t> ${hostText(ev, nm)}`);
+          return await i.reply({ flags: EPH, allowedMentions: NOPING, content: `**${p.name}: last ${lines.length} events (full detail, host only)**\n${lines.join('\n') || '—'}`.slice(0, 1990) });
+        }
         case 'h:end': return await i.showModal(modal('hm:end', 'End game (no archive yet)', CONFIRM));
         case 'h:archive': return await i.showModal(modal('hm:archive', 'Archive game + reset server', CONFIRM));
         case 'h:reset': return await i.showModal(modal('hm:reset', 'Reset game WITHOUT archiving', CONFIRM));
         case 'h:pm': return await i.reply(this.pmPayload(hid));
-        case 'h:gs': return await i.reply({ flags: EPH, content: '**Game State**', components: [row(btn('h:inspect', 'Inspect state', '🔍'), btn('h:boardrefresh', 'Refresh board', '🖼️'), btn('h:resync', 'Re-sync dashboards', '🎛️'), btn('h:content', 'Re-post rules', '📜'))] });
+        case 'h:gs': return await i.reply({ flags: EPH, content: '**Game State**', components: [row(btn('h:inspect', 'Inspect state', '🔍'), btn('h:boardrefresh', 'Refresh board', '🖼️'), btn('h:resync', 'Re-sync dashboards', '🎛️'), btn('h:content', 'Re-post rules', '📜'), btn('h:backup', 'Backup now', '💾')), row(s.themeSelect('h:theme', `Public board theme (now: ${THEME_LABELS[s.boardTheme]})`, s.boardTheme))] });
         case 'h:so': {
           const nxt = e.nextEventTime(), pe = e.peaceEndReal();
           return await i.reply({ flags: EPH, content: `**Scheduled Operations**\nBot clock: ${this.clock()}\nNext event: ${nxt ? `<t:${unix(nxt)}:R>` : '—'}\nWorld Peace: ${pe ? `holds <t:${unix(pe)}:R>` : 'none pending'}`,
@@ -127,7 +166,7 @@ export class HandlerMethods {
         case 'h:inspect': return await i.reply({ flags: EPH, content: `\`\`\`json\n${JSON.stringify(e.state, null, 1).slice(0, 1800)}\n\`\`\`` });
         case 'h:boardrefresh': s.boardForce = true; log('board refresh', '—'); return await ok(i, '🖼️ Board refresh queued.');
         case 'h:resync': s.touchAll(); log('resync dashboards', '—'); return await ok(i, '🎛️ Dashboards refreshing.');
-        case 'h:content': await i.deferReply({ flags: EPH }); await s.syncContent(); log('re-post rules content', '—'); return await ok(i, '📜 Rules, game rules, FAQ, alliance and jury text re-posted.');
+        case 'h:content': return await i.showModal(modal('hm:content', 'Re-post rules (deletes and re-posts them)', CONFIRM));
         case 'h:list': {
           const lines = s.infra.rooms.map((r, k) => {
             const p = r?.uid ? e.players.get(r.uid) : null;
@@ -149,7 +188,7 @@ export class HandlerMethods {
           await i.deferReply({ flags: EPH });
           const member = await s.guild.members.fetch(ui.user).catch(() => null);
           if (!member) return await ok(i, '❌ That user is not in this server.');
-          const res = await e.join(ui.user, member.user.username);
+          const res = await e.join(ui.user, member.user.username, ui.slot);
           if (!res.ok) return await ok(i, `${res.msg}\n(Once a game is running, new accounts take over existing tanks via Replace.)`);
           await s.assignRoom(ui.slot, ui.user); log(`assign ${ui.user} → player-${pad(ui.slot)}`, '—'); this.dirty = true;
           return await ok(i, `✅ **${member.user.username}** assigned to player-${pad(ui.slot)}.`);

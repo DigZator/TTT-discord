@@ -1,6 +1,8 @@
 // The pinned profile card in each room: tank name and display art.
-import { EmbedBuilder, ButtonStyle, ModalBuilder, TextInputBuilder, TextInputStyle, LabelBuilder, FileUploadBuilder } from 'discord.js';
+import { EmbedBuilder, ButtonStyle, StringSelectMenuBuilder, ModalBuilder, TextInputBuilder, TextInputStyle, LabelBuilder, FileUploadBuilder } from 'discord.js';
 import { EPH, NOPING, unix, btn, row } from '../util.js';
+import { embedColor } from '../../engine/colors.js';
+import { THEMES, THEME_LABELS } from '../../render/board.js';
 
 export class ProfileMethods {
   // ---------- profile card (the welcome message in each room) ----------
@@ -15,14 +17,15 @@ export class ProfileMethods {
     const e = this.engine, p = rec.uid ? e.players.get(rec.uid) : null; if (!p) return null;
     const when = this.released ? 'Your dashboard thread is right below this message.' : e.state.status === 'lobby' ? 'Your dashboard thread will appear in this room when the map opens.' : `Your dashboard thread will appear in this room when the map opens ${e.nextEventTime() ? `<t:${unix(e.nextEventTime())}:R>` : 'soon'}.`;
     const url = this.art.url(p.id);
-    const embed = new EmbedBuilder().setColor(0x5865f2).setTitle(`🪖 Welcome, ${p.name}`)
+    const col = this.colorOf(p.id), embed = new EmbedBuilder().setColor(col ? embedColor(col) : 0x5865f2).setTitle(`🪖 Welcome, ${p.name}`)
       .setDescription(`This is your **private room**. Only you and the host can see it. Use it for notes and planning; the game itself is played from your dashboard.\n${when}`)
       .addFields(
-        { name: 'Public tank name', value: p.tankName ? p.name : `${p.name} *(default: your username; choose a name below)*`, inline: true },
-        { name: 'Display art', value: p.artMsgId ? '✅ Set (shown on the board)' : '— none (a coloured circle is used)', inline: true },
-        { name: 'About names', value: 'Your tank name is how everyone sees you on the board and in announcements. You can change it and your art at any time. Your Discord account stays private.' });
+        { name: 'Public tank name', value: p.tankName ? p.name : `${p.name} *(default: your Discord name; choose a name below)*`, inline: true },
+        { name: 'Tank colour', value: col ? col.name : '—', inline: true },
+        { name: 'Display art', value: p.artMsgId ? '✅ Set (shown on the board)' : '— none (a disc in your tank colour is used)', inline: true },
+        { name: 'About names', value: 'Your tank name, tank colour and Discord account name are public: everyone can see them on the board and in the killfeed. You can change your name and art at any time.' });
     if (url) embed.setThumbnail(url);
-    return { embeds: [embed], components: [row(btn('p:name', 'Set tank name', '✏️', ButtonStyle.Primary), btn('p:art', 'Set display art', '🖼️'), btn('p:artrm', 'Remove art', '🗑️', ButtonStyle.Secondary))], allowedMentions: NOPING };
+    return { embeds: [embed], components: [row(btn('p:name', 'Set tank name', '✏️', ButtonStyle.Primary), btn('p:art', 'Set display art', '🖼️'), btn('p:artrm', 'Remove art', '🗑️', ButtonStyle.Secondary)), row(this.themeSelect('p:theme', 'Your map theme (private renders)', rec.theme, 'Same as the server board'))], allowedMentions: NOPING };
   }
 
   async refreshProfile(n) {
@@ -34,11 +37,18 @@ export class ProfileMethods {
     else { rec.profile = (await ch.send(payload)).id; this.saveInfra(); await (await ch.messages.fetch(rec.profile)).pin().catch(() => {}); }
   }
 
+  /** Theme picker used on the profile card (players) and the host panel. `current` = the selected theme or null. */
+  themeSelect(id, placeholder, current, defaultLabel = null) {
+    const opts = Object.keys(THEMES).map((k) => ({ label: THEME_LABELS[k], value: k, default: current === k }));
+    if (defaultLabel) opts.unshift({ label: defaultLabel, value: 'default', default: !current });
+    return new StringSelectMenuBuilder().setCustomId(id).setPlaceholder(placeholder).addOptions(opts);
+  }
+
   /** Engine hook: a tank name changed. */
-  onRenamed(uid) { const r = this.roomOf(uid); if (!r) return; this.queueRename(r.n); this.queueProfile(r.n); this.touch(uid); this.boardForce = true; }
+  onRenamed(uid) { const r = this.roomOf(uid); if (!r) return; this.identityChanged(uid); this.queueRename(r.n); this.queueProfile(r.n); this.touch(uid); this.boardForce = true; }
 
   /** Art hook. */
-  onArtChanged(uid) { const r = this.roomOf(uid); if (r) { this.queueProfile(r.n); this.touch(uid); } this.boardForce = true; }
+  onArtChanged(uid) { const r = this.roomOf(uid); if (r) { this.identityChanged(uid); this.queueProfile(r.n); this.touch(uid); } this.boardForce = true; }
 
   // ---------- profile buttons / modals (p: and pm: ids) ----------
   async profileInteraction(i) {
@@ -56,6 +66,11 @@ export class ProfileMethods {
       if (!att) return i.editReply('❌ No image was uploaded.');
       try { await this.art.setFromAttachment(uid, att); return i.editReply('✅ Display art updated.'); }
       catch (err) { return i.editReply(`❌ ${err.message}`); }
+    }
+    if (id === 'p:theme') {
+      await i.deferReply({ flags: EPH }); const rec = this.roomOf(uid), v = i.values[0];
+      rec.theme = THEMES[v] ? v : null; this.saveInfra(); this.queueProfile(rec.n);
+      return i.editReply(rec.theme ? `🎨 Your private maps now use the **${THEME_LABELS[v]}** theme.` : '🎨 Your private maps follow the server board theme.');
     }
     if (id === 'p:artrm') { await i.deferReply({ flags: EPH }); return i.editReply((await this.art.remove(uid)) ? '🗑️ Display art removed.' : 'You have no display art.'); }
   }

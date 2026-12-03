@@ -34,7 +34,7 @@ export class RoomMethods {
       if (keepThread) { if (old) await th?.members.remove(old).catch(() => {}); }
       else { await th?.delete('TTT slot freed').catch(() => {}); rec.thread = null; rec.dash = null; }
     }
-    if (!keepThread) { rec.profile = null; await this.purgeRoom(ch); } // the next occupant must not see this player's history
+    if (!keepThread) { rec.profile = null; rec.theme = null; await this.purgeRoom(ch); } // the next occupant must not see this player's history
     this.saveInfra(); this.queueRename(n);
     return old;
   }

@@ -24,6 +24,7 @@ export class ReleaseMethods {
       await this.setAllianceOpen(true);
       if (!wasOpen) await this.post('alliance', '🗺️ **The alliance forum is now open.** Create a private thread, invite the tanks you want to talk to, and make your plans before the first operation window.');
       for (const rec of this.infra.rooms) if (rec?.uid) { await this.ensureDashThread(rec.n); this.touch(rec.uid, true); }
+      if (!this.infra.identityMap) { this.infra.identityMap = true; this.infra.identity = null; this.saveInfra(); await this.postIdentity('map'); }
       this.boardForce = true; this.markJury();
     } catch (e) { this.error(e, 'map release'); }
   }

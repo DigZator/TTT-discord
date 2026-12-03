@@ -7,7 +7,7 @@ export class LoggingMethods {
 
   logTag(tag, text) { this.log(`<t:${Math.floor(Date.now() / 1000)}:T> **[${tag}]** ${text}`); }
 
-  error(e, ctx = '') { console.error(ctx, e); this.logTag('ERROR', `${ctx} ${String(e?.stack ?? e).slice(0, 600)}`); }
+  error(e, ctx = '') { console.error(ctx, e); this.engine?.record('bot.error', { where: String(ctx || 'unknown').slice(0, 80), message: String(e?.message ?? e).slice(0, 300) }); this.logTag('ERROR', `${ctx} ${String(e?.stack ?? e).slice(0, 600)}`); }
 
   async flushLog() {
     if (!this.logQ.length) return;

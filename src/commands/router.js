@@ -22,7 +22,7 @@ export function registerInteractions({ client, engine, server, host, store }) {
       }
       if (i.isButton() || i.isStringSelectMenu() || i.isUserSelectMenu() || i.isModalSubmit()) {
         if (/^(d|m):/.test(i.customId)) return await server.dash(i);
-        if (/^hm?:/.test(i.customId)) return await host.handle(i);
+        if (/^h[mr]?:/.test(i.customId)) return await host.handle(i);
         if (/^pm?:/.test(i.customId)) return await server.profileInteraction(i);
         return;
       }
@@ -37,13 +37,16 @@ export function registerInteractions({ client, engine, server, host, store }) {
         case 'join': {
           await i.deferReply({ flags: EPH });
           if (!server.ready) return await i.editReply('❌ The server has not been set up yet. Ask an admin to run /setup-server.');
-          const res = await act(i, 'join', () => engine.join(uid, i.user.username)); // the Discord account name, never the server nickname
-          if (!res.ok) return await i.editReply(res.msg);
-          const room = await server.assignFreeRoom(uid);
-          if (!room) { await engine.removePlayer(uid); return await i.editReply('❌ No free player room is available.'); }
-          const n = engine.players.size;
-          await server.post('announcements', `👋 A new tank joined the game (${n}/${engine.maxPlayers}).`); // anonymous: names are chosen in the room
-          return await i.editReply(`${res.msg}\nYour private room: <#${room.channel}>. Set your tank name and display art there.`);
+          if (engine.players.has(uid)) return await i.editReply('You already joined.');
+          const free = server.infra.rooms.find((r) => r && !r.uid);
+          if (!free) return await i.editReply('❌ No free player room is available.');
+          free.uid = uid; // reserved while the join runs, so two simultaneous joins cannot take the same slot
+          const res = await act(i, 'join', () => engine.join(uid, i.user.username, free.n)); // the Discord account name, never the server nickname
+          if (!res.ok) { free.uid = null; return await i.editReply(res.msg); }
+          await server.assignRoom(free.n, uid);
+          const p = engine.players.get(uid), col = server.colorOf(uid);
+          await server.post('announcements', `👋 **${p.name}** (@${i.user.username}) joined the game as **${col?.name ?? 'a new tank'}** (${engine.players.size}/${engine.maxPlayers}).`);
+          return await i.editReply(`${res.msg}\nYour tank colour: **${col?.name ?? '—'}**. Your private room: <#${free.channel}>. Set your tank name and display art there.`);
         }
         case 'tank-art': {
           await i.deferReply({ flags: EPH });
@@ -62,12 +65,23 @@ export function registerInteractions({ client, engine, server, host, store }) {
         case 'pass': return run(i, 'pass', () => engine.pass(uid));
         case 'vote': return run(i, 'vote', () => engine.vote(uid, i.options.getUser('target').id));
         case 'declare-world-peace': return run(i, 'declare-world-peace', () => engine.declarePeace(uid));
+        case 'replay': { // host only: replay the current game, or an archived game file (#game-results / backups)
+          if (!server.isHost(i)) return reply(i, { ok: false, msg: '🔒 Host only.' });
+          await i.deferReply({ flags: EPH });
+          const file = i.options.getAttachment('file');
+          if (!file) return host.startReplay(i, engine.events, 'this game');
+          if (file.size > 20e6) return i.editReply('❌ That file is too large.');
+          let snap; try { const raw = Buffer.from(await (await fetch(file.url)).arrayBuffer()); snap = JSON.parse((file.name.endsWith('.gz') ? (await import('node:zlib')).gunzipSync(raw) : raw).toString('utf8')); }
+          catch { return i.editReply('❌ Could not read that file as a TTT archive or backup (JSON).'); }
+          if (!Array.isArray(snap.events) || !snap.events.length) return i.editReply('❌ That file has no event history, so it cannot be replayed.');
+          return host.startReplay(i, snap.events, file.name);
+        }
         case 'board': {
           const me = engine.players.get(uid);
           server.view(i, 'board');
           return i.reply({
-            content: me?.alive ? `Your range (${rangeOf(me)}) is shaded blue.` : 'Current battlefield.',
-            files: [new AttachmentBuilder(renderBoard(engine.living(), { me: me?.alive ? me : null, art: server.art.imgs() }), { name: 'board.png' })],
+            content: me?.alive ? `Your range (${rangeOf(me)}) is shaded ${(server.colorOf(uid)?.name ?? 'your colour').toLowerCase()}; tanks with a dashed ring are inside it.` : 'Current battlefield.',
+            files: [new AttachmentBuilder(renderBoard(engine.living(), { me: me?.alive ? me : null, art: server.art.imgs(), grid: engine.gridSize(), colors: server.colorMap(), theme: server.themeFor(uid) }), { name: 'board.png' })],
             flags: EPH,
           });
         }

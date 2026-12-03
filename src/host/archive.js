@@ -13,6 +13,7 @@ export class ArchiveMethods {
       files: [new AttachmentBuilder(Buffer.from(JSON.stringify(snap, null, 2)), { name: `game-${snap.exportedAt.slice(0, 10)}.json` })],
       allowedMentions: NOPING,
     });
+    this.e.record('archive.step', { step: 'summary', source: 'game-results', ok: true });
   }
 
   /** Saves the finished game to #game-results, and only if that succeeds, resets for the next game. */
@@ -22,7 +23,8 @@ export class ArchiveMethods {
   }
 
   async resetGame() {
-    const s = this.s, artIds = [...this.e.players.values()].map((p) => p.artMsgId).filter(Boolean);
+    const s = this.s; s.infra.identity = null; s.infra.identityMap = false; s.infra.recap = false;
+    const artIds = [...this.e.players.values()].map((p) => p.artMsgId).filter(Boolean);
     await this.e.newGame(); await s.art.clear(artIds); // display art is per game
     await s.setAllianceOpen(false); // the alliance forum is hidden again until the next map release
     for (const r of s.infra.rooms) if (r?.uid) await s.unassignRoom(r.n); // also deletes the dashboard threads

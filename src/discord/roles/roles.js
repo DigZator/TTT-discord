@@ -10,6 +10,12 @@ const ROLE_DEFS = {
 };
 
 export class RoleMethods {
+  /** Members who are neither bots nor the host: the people who could play. */
+  humanMemberCount() {
+    const host = this.hostRoleId;
+    return this.guild?.members.cache.filter((m) => !m.user.bot && !(host && m.roles.cache.has(host)) && !m.permissions.has('Administrator')).size ?? 0;
+  }
+
   // ---------- roles ----------
   /** Creates any missing game role and verifies the bot's own role sits above them. Returns warnings. */
   async ensureRoles() {
@@ -44,8 +50,12 @@ export class RoleMethods {
     const want = p ? (p.alive ? r.tank : r.jury) : r.spectator;
     const have = [r.tank, r.jury, r.spectator].filter((id) => m.roles.cache.has(id));
     const drop = have.filter((id) => id !== want);
+    const name = (id) => Object.keys(r).find((k) => r[k] === id) ?? id;
     if (drop.length) await m.roles.remove(drop, 'TTT role sync');
-    if (!m.roles.cache.has(want)) await m.roles.add(want, 'TTT role sync');
+    if (!m.roles.cache.has(want)) {
+      await m.roles.add(want, 'TTT role sync');
+      this.engine.record('role.change', { uid: m.id, from: drop.map(name), to: name(want), reason: 'sync' });
+    }
   }
 
   async onMemberAdd(m) { if (this.ready) await this.applyRole(m).catch((e) => this.error(e, 'member join role')); }

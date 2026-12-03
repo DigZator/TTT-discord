@@ -3,6 +3,7 @@ import { EmbedBuilder, ButtonStyle, StringSelectMenuBuilder, ModalBuilder, TextI
 import { rangeOf, tile, THRESH } from '../../engine/index.js';
 import { renderBoard, renderRange } from '../../render/board.js';
 import { EPH, pad, unix, fail, btn, row } from '../util.js';
+import { embedColor } from '../../engine/colors.js';
 
 const numModal = (id, title, label) => new ModalBuilder().setCustomId(id).setTitle(title).addComponents(
   row(new TextInputBuilder().setCustomId('n').setLabel(label).setStyle(TextInputStyle.Short).setRequired(true).setPlaceholder('e.g. 2')));
@@ -31,7 +32,7 @@ export class DashboardMethods {
     const ui = this.ui.get(p.id) ?? { target: null }; this.ui.set(p.id, ui);
     const live = st.status === 'active', brief = st.status === 'briefing', win = live && !st.paused && e.inWindow(), canAct = win && p.alive;
     const rel = e.nextEventTime() ? `<t:${unix(e.nextEventTime())}:R>` : 'soon';
-    embed.setTitle(`🎛️ ${p.name} — Dashboard`).setColor(p.alive ? 0x57f287 : 0x747f8d);
+    embed.setTitle(`🎛️ ${p.name} — Dashboard`).setColor(this.colorOf(p.id) ? embedColor(this.colorOf(p.id)) : p.alive ? 0x57f287 : 0x747f8d);
     if (this.art.url(p.id)) embed.setThumbnail(this.art.url(p.id));
     const f = [];
     if (st.status === 'lobby') embed.setDescription('Waiting for the game to start.');
@@ -107,10 +108,10 @@ export class DashboardMethods {
     if (id === 'd:map' || id === 'd:rng') {
       await i.deferReply({ flags: EPH });
       const me = e.players.get(uid); this.view(i, id === 'd:map' ? 'render-map' : 'render-range');
-      if (id === 'd:map') return i.editReply({ content: '🗺️ Battlefield — your range is shaded blue; ringed tanks are inside it.', files: [new AttachmentBuilder(renderBoard(e.living(), { me: me?.alive ? me : null, art: this.art.imgs() }), { name: 'map.png' })] });
+      if (id === 'd:map') return i.editReply({ content: `🗺️ Battlefield — your range is shaded ${(this.colorOf(uid)?.name ?? 'your colour').toLowerCase()}; tanks with a dashed ring are inside it.`, files: [new AttachmentBuilder(renderBoard(e.living(), { me: me?.alive ? me : null, art: this.art.imgs(), grid: e.gridSize(), colors: this.colorMap(), theme: this.themeFor(uid) }), { name: 'map.png' })] });
       if (!me?.alive || !e.isLive()) return i.editReply('You have no active tank.');
       const t = e.targetsInRange(uid);
-      return i.editReply({ content: `📡 **Range ${rangeOf(me)}** — ${t.length ? t.map((x) => x.label).join('\n') : 'no other tanks in range.'}`, files: [new AttachmentBuilder(renderRange(e.living(), me, this.art.imgs()), { name: 'range.png' })] });
+      return i.editReply({ content: `📡 **Range ${rangeOf(me)}** — ${t.length ? t.map((x) => x.label).join('\n') : 'no other tanks in range.'}`, files: [new AttachmentBuilder(renderRange(e.living(), me, this.art.imgs(), e.gridSize(), this.colorMap(), this.themeFor(uid)), { name: 'range.png' })] });
     }
 
     await i.deferUpdate();

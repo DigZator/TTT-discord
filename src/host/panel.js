@@ -15,17 +15,30 @@ export class PanelMethods {
       { name: 'Game day', value: String(e.day()), inline: true },
       { name: 'Registered players', value: `${assigned}/${ROOMS}`, inline: true },
       { name: 'Living tanks', value: String(e.living().length), inline: true },
+      ...this.setupFields(),
       { name: st.status === 'scheduled' ? 'Map release' : st.status === 'briefing' ? 'First window' : 'Next event', value: nxt && !st.paused ? `<t:${unix(nxt)}:R>` : '—', inline: true },
       { name: 'World Peace', value: pe ? `holds <t:${unix(pe)}:R>` : st.peaceUsed ? 'used' : 'not declared', inline: true },
       { name: 'Bot clock', value: this.clock(), inline: false },
     ).setTimestamp();
     return { content: '', embeds: [embed], components: [
-      row(btn('h:init', 'Initialise Game', '🧱'), btn('h:start', 'Start Game', '▶️', ButtonStyle.Success), btn('h:pause', 'Pause Game', '⏸️'),
+      row(btn('h:init', 'Initialise / Repair', '🧱'), btn('h:start', 'Start Game', '▶️', ButtonStyle.Success), btn('h:pause', 'Pause Game', '⏸️'),
         btn('h:resume', 'Resume Game', '⏯️'), btn('h:end', 'End Game', '🏁', ButtonStyle.Danger)),
       row(btn('h:archive', 'Archive Game', '🗃️', ButtonStyle.Danger), btn('h:reset', 'Reset Game', '🔄', ButtonStyle.Danger), btn('h:pm', 'Player Management', '👥', ButtonStyle.Primary),
         btn('h:gs', 'Game State', '🎮', ButtonStyle.Primary), btn('h:so', 'Scheduled Ops', '⏱️', ButtonStyle.Primary)),
-      row(btn('h:mon', 'Monitoring', '📊', ButtonStyle.Primary), btn('h:sched', 'Schedule', '🕒', ButtonStyle.Primary)),
+      row(btn('h:mon', 'Monitoring', '📊', ButtonStyle.Primary), btn('h:sched', 'Schedule', '🕒', ButtonStyle.Primary), btn('h:settings', 'Settings', '⚙️', ButtonStyle.Primary), btn('h:replay', 'Replay', '🎞️', ButtonStyle.Primary)),
     ] };
+  }
+
+  /** Before the game starts: who has joined, who could, the grid and the minimum. After: the fixed grid. */
+  setupFields() {
+    const e = this.e, st = e.state, g = e.gridInfo(), s = e.state.settings ?? {};
+    const grid = `${g.size}×${g.size}${g.auto ? ' (auto)' : ' (set by host)'}`;
+    if (st.status !== 'lobby') return [{ name: 'Grid', value: `${g.size}×${g.size}`, inline: true }];
+    return [
+      { name: 'Players joined', value: `${e.players.size} / ${e.maxPlayers} max · minimum ${e.minPlayers}${s.expectedPlayers ? ` · expected ${s.expectedPlayers}` : ''}`, inline: true },
+      { name: 'Server members (no host, no bots)', value: String(this.s.humanMemberCount()), inline: true },
+      { name: 'Grid size', value: `${grid}\nRecommended for ${g.basis} player${g.basis === 1 ? '' : 's'}${s.expectedPlayers ? ' (expected)' : ' (joined)'}: ${g.recommended}×${g.recommended}`, inline: true },
+    ];
   }
 
   // ---------- sub-panels ----------
@@ -43,7 +56,7 @@ export class PanelMethods {
         row(btn('h:assign', 'Assign', '➕', ButtonStyle.Success), btn('h:replace', 'Replace', '🔁'), btn('h:remove', 'Remove', '➖', ButtonStyle.Danger),
           btn('h:flag', 'Flag', '🚩'), btn('h:details', 'Details', '🔎')),
         row(btn('h:elim', 'Eliminate', '💀', ButtonStyle.Danger), btn('h:revive', 'Revive', '✨'), btn('h:modify', 'Modify values', '✏️'), btn('h:list', 'View players', '📋'), btn('h:tname', 'Tank name', '🏷️')),
-        row(btn('h:artrm', 'Remove art', '🗑️')),
+        row(btn('h:artrm', 'Remove art', '🗑️'), btn('h:hist', 'History', '📜')),
       ],
     };
   }

@@ -18,7 +18,7 @@ export class BoardMessageMethods {
 
   _sig() {
     const e = this.engine;
-    return [e.state.status, e.state.paused, e.inWindow(), ...e.living().map((p) => `${p.id}:${p.x},${p.y}:${p.name}`).sort()].join('|');
+    return [this.boardTheme, e.state.status, e.state.paused, e.inWindow(), ...e.living().map((p) => `${p.id}:${p.x},${p.y}:${p.name}`).sort()].join('|');
   }
 
   async boardTick() {
@@ -52,7 +52,7 @@ export class BoardMessageMethods {
     const content = (`**⚔️ Battlefield** — updated <t:${Math.floor(Date.now() / 1000)}:R>\n${this.boardBanner()}` +
       (!hidden && living.length ? `\n\`\`\`\n${e.tankList()}\n\`\`\`` : '') +
       (events ? `\n**Recent events**\n${events}` : '')).slice(0, 2000);
-    const payload = { content, files: [new AttachmentBuilder(renderBoard(living, { art: this.art.imgs() }), { name: 'battlefield.png' })], allowedMentions: NOPING };
+    const payload = { content, files: [new AttachmentBuilder(renderBoard(living, { art: this.art.imgs(), grid: e.gridSize(), colors: this.colorMap(), theme: this.boardTheme }), { name: 'battlefield.png' })], allowedMentions: NOPING };
     let msg = this.infra.boardMsg ? await ch.messages.fetch(this.infra.boardMsg).catch(() => null) : null;
     if (msg) await msg.edit({ ...payload, attachments: [] });
     else { msg = await ch.send(payload); this.infra.boardMsg = msg.id; this.saveInfra(); }

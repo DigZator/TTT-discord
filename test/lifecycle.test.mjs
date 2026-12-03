@@ -1,3 +1,4 @@
+import "./strict.mjs";
 // Engine lifecycle tests with a fake store and a controllable clock. Run: npm test
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -153,10 +154,10 @@ test('jury bonus announcement is anonymous and silent when nobody earned it', as
   at('2026-12-09T18:00:05'); await tick(e);
   assert.ok(!posts.some((p) => /jury has spoken/i.test(p.t)));
   at('2026-12-10T17:55:00'); await tick(e); // tally already ran
-  e.state.pendingBonus = ['u1'];
+  e.state.pendingBonus = { u1: 2 };
   at('2026-12-10T18:00:05'); await tick(e);
   const line = posts.find((p) => /jury has spoken/i.test(p.t));
-  assert.ok(line && line.ch === 'killfeed'); assert.match(line.t, /Others may have crossed it too/);
+  assert.ok(line && line.ch === 'killfeed'); assert.match(line.t, /Others may have too/);
   assert.ok(!posts.some((p) => /T1/.test(p.t) && /jury/i.test(p.t)), 'no names');
 });
 

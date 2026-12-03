@@ -1,6 +1,8 @@
 // Notion persistence. Live state is in memory; every change is written through by one
 // background worker (Notion allows ~3 requests/second).
 import { Client } from '@notionhq/client';
+import fs from 'node:fs';
+import path from 'node:path';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const title = (v) => ({ title: [{ text: { content: String(v).slice(0, 200) } }] });
@@ -17,7 +19,10 @@ export class Store {
     this.db = {
       players: process.env.NOTION_DB_PLAYERS, votes: process.env.NOTION_DB_VOTES,
       game: process.env.NOTION_DB_GAME, scores: process.env.NOTION_DB_SCORES, log: process.env.NOTION_DB_LOG,
+      events: process.env.NOTION_DB_EVENTS, // optional: without it the event log lives in the local file only
     };
+    this.eventDir = process.env.EVENT_LOG_DIR || 'data';
+    this.eventFile = path.join(this.eventDir, 'events-current.jsonl');
     this.statePage = null; this.infraPage = null; this.lastError = null; this.extraProps = false;
     this.jobs = []; this.pending = new Set(); this.running = false;
     this.onScoresSaved = null; // set by the Discord layer: called after the last queued score write
@@ -109,6 +114,39 @@ export class Store {
     });
   }
 
+  // ---------- event log ----------
+  // Primary copy: an append-only local file written synchronously (survives a crash with Notion writes still queued).
+  // Mirror: one Notion row per event through the normal write queue.
+  appendEvent(ev) {
+    try { fs.mkdirSync(this.eventDir, { recursive: true }); fs.appendFileSync(this.eventFile, JSON.stringify(ev) + '\n'); }
+    catch (e) { this.lastError = `event file: ${e.message}`; console.warn('Could not write the local event file:', e.message); }
+    if (!this.db.events) return;
+    this._enqueue(null, () => this.n.pages.create({
+      parent: { database_id: this.db.events },
+      properties: { Seq: title(String(ev.seq).padStart(6, '0')), Type: text(ev.type), Day: { number: ev.day ?? 0 }, Data: text(JSON.stringify(ev)) },
+    }));
+  }
+  /** Notion events + the local file, merged by seq (the file covers writes Notion never received). */
+  async loadEvents() {
+    const bySeq = new Map();
+    if (this.db.events) {
+      try {
+        for (const pg of await this._queryAll(this.db.events, { sorts: [{ property: 'Seq', direction: 'ascending' }] })) {
+          if (pg.archived) continue;
+          try { const ev = JSON.parse(txt(pg.properties.Data)); bySeq.set(ev.seq, ev); } catch { console.warn('Unreadable event row skipped:', pg.id); }
+        }
+      } catch (e) { console.warn('Could not read the Notion events database:', e.message); }
+    }
+    try {
+      if (fs.existsSync(this.eventFile))
+        for (const line of fs.readFileSync(this.eventFile, 'utf8').split('\n')) {
+          if (!line.trim()) continue;
+          try { const ev = JSON.parse(line); if (!bySeq.has(ev.seq)) bySeq.set(ev.seq, ev); } catch { /* torn last line after a crash */ }
+        }
+    } catch (e) { console.warn('Could not read the local event file:', e.message); }
+    return [...bySeq.values()].sort((a, b) => a.seq - b.seq);
+  }
+
   // ---------- state / votes / log ----------
   saveState(state) {
     this._enqueue('state', async () => {
@@ -166,6 +204,12 @@ export class Store {
     // Jobs run in order, so this one runs after every write above (the board must not repaint with stale data).
     this._enqueue(null, async () => { await this.onScoresSaved?.(); });
   }
+  async exportScores() { // every row, with ids, for backups
+    return (await this._queryAll(this.db.scores)).filter((r) => !r.archived).map((r) => {
+      const p = r.properties;
+      return { player: txt(p.Player), id: txt(p.DiscordId), victory: p.Victory.number ?? 0, placement: p.Placement.number ?? 0, total: p.Total.number ?? 0, games: p.Games?.number ?? 0 };
+    });
+  }
   async getScores(limit = 20) {
     const rows = await this._queryAll(this.db.scores, { sorts: [{ property: 'Total', direction: 'descending' }] });
     return rows.slice(0, limit).map((r) => {
@@ -176,8 +220,50 @@ export class Store {
 
   // ---------- reset (keeps the victory board) ----------
   async archiveGame() {
-    for (const d of ['players', 'votes'])
-      for (const pg of await this._queryAll(this.db[d]))
+    for (const d of ['players', 'votes', 'events'])
+      if (this.db[d]) for (const pg of await this._queryAll(this.db[d]))
         this._enqueue(null, () => this.n.pages.update({ page_id: pg.id, archived: true }));
+    try { if (fs.existsSync(this.eventFile)) fs.renameSync(this.eventFile, path.join(this.eventDir, `events-${Date.now()}.jsonl`)); } catch (e) { console.warn('Could not rotate the event file:', e.message); }
+  }
+
+  // ---------- restore (disaster recovery; used by restore.js, never by the running bot) ----------
+  /** Replaces the live game rows with a snapshot. Writes directly (not queued) and reports progress. */
+  async restore(snap, { withScores = false, withEvents = true, log = console.log } = {}) {
+    const wipe = async (d) => { if (!this.db[d]) return; for (const pg of await this._queryAll(this.db[d])) { if (!pg.archived) { await this.n.pages.update({ page_id: pg.id, archived: true }); await sleep(350); } } };
+    await this.n.databases.retrieve({ database_id: this.db.players }).then((m) => { this.extraProps = ['TankName', 'Username', 'ArtMessageId'].every((k) => k in m.properties); });
+    log('Clearing the live players, votes and events…');
+    for (const d of ['players', 'votes', 'events']) await wipe(d);
+    for (const [key, val, pageProp] of [['state', snap.state, 'statePage'], ['infra', snap.infra, 'infraPage']]) {
+      const properties = { Key: title(key), Value: text(JSON.stringify(val ?? {})) };
+      if (this[pageProp]) await this.n.pages.update({ page_id: this[pageProp], properties });
+      else {
+        const existing = (await this._queryAll(this.db.game)).find((pg) => txt(pg.properties.Key) === key);
+        this[pageProp] = existing ? (await this.n.pages.update({ page_id: existing.id, properties })).id : (await this.n.pages.create({ parent: { database_id: this.db.game }, properties })).id;
+      }
+      await sleep(350);
+    }
+    log(`Writing ${snap.players.length} players…`);
+    for (const p of snap.players) { await this.createPlayer({ ...p }); await sleep(350); }
+    let nv = 0;
+    for (const [rnd, byRound] of Object.entries(snap.votes ?? {})) for (const [voter, target] of Object.entries(byRound)) {
+      await this.n.pages.create({ parent: { database_id: this.db.votes }, properties: { Voter: title(voter), Round: { number: Number(rnd) }, Target: text(target) } }); nv++; await sleep(350);
+    }
+    log(`Wrote ${nv} votes.`);
+    if (withEvents && this.db.events) {
+      log(`Writing ${snap.events.length} events (about ${Math.ceil(snap.events.length * 0.4 / 60)} min)…`);
+      for (const ev of snap.events) {
+        await this.n.pages.create({ parent: { database_id: this.db.events }, properties: { Seq: title(String(ev.seq).padStart(6, '0')), Type: text(ev.type), Day: { number: ev.day ?? 0 }, Data: text(JSON.stringify(ev)) } });
+        await sleep(350);
+      }
+    }
+    // The local file is rewritten from the snapshot so a restart sees the same log.
+    try { fs.mkdirSync(this.eventDir, { recursive: true }); fs.writeFileSync(this.eventFile, snap.events.map((e) => JSON.stringify(e)).join('\n') + (snap.events.length ? '\n' : '')); } catch (e) { log(`Could not write the local event file: ${e.message}`); }
+    if (withScores) {
+      const have = new Set((await this.exportScores()).map((r) => r.id));
+      for (const r of snap.scores ?? []) if (!have.has(r.id)) {
+        await this.n.pages.create({ parent: { database_id: this.db.scores }, properties: { Player: title(r.player), DiscordId: text(r.id), Victory: { number: r.victory }, Placement: { number: r.placement }, Total: { number: r.total }, Games: { number: r.games } } }); await sleep(350);
+      }
+      log('Victory board rows restored (existing rows were left untouched).');
+    }
   }
 }

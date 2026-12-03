@@ -75,6 +75,7 @@ export class Art {
     });
 
     // Trigger downstream callbacks/UI updates
+    this.s.engine.record('art.upload', { uid, msgId: msg.id });
     this.s.onArtChanged(uid);
     return msg.id;
   }
@@ -86,7 +87,8 @@ export class Art {
     
     // Delete Art form log
     await this.deleteMsg(p.artMsgId);
-    this.s.engine.setArtMsg(uid, null); this.cache.delete(uid); this.s.onArtChanged(uid);
+    this.s.engine.setArtMsg(uid, null); this.cache.delete(uid); this.s.engine.record('art.remove', { uid });
+    this.s.onArtChanged(uid);
     return true;
   }
 

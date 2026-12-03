@@ -13,9 +13,14 @@ import { StructureMethods } from './structure/structure.js';
 import { ContentMethods } from './structure/content.js';
 import { ReleaseMethods } from './structure/release.js';
 import { RoomMethods } from './rooms/rooms.js';
+import { ColorMethods } from './rooms/colors.js';
+import { IdentityMethods } from './identity.js';
+import { RecapMethods } from './recap.js';
 import { NamingMethods } from './rooms/naming.js';
 import { ProfileMethods } from './rooms/profile.js';
 import { DashboardMethods } from './rooms/dashboard.js';
+import { HistoryMethods } from './rooms/history.js';
+import { BackupMethods } from './backup.js';
 
 export class Server {
   constructor(client, engine, store, env) {
@@ -29,6 +34,8 @@ export class Server {
     this.art = new Art(this);
     this.renameQ = new Set(); this.renameLog = new Map(); // room n -> pending rename; room n -> recent rename timestamps (Discord allows 2 per 10 min)
     this.profileQ = new Set();
+    this.histQ = new Map();       // uid -> queued private history lines
+    this.backupWanted = null; this.lastBackupAt = 0; this._backing = false;
     this._vbBusy = false; this._vbAgain = false; // victory board repaint guard
   }
 
@@ -39,10 +46,11 @@ export class Server {
     if (this.infra.hostRole && !this.infra.roles.host) this.infra.roles.host = this.infra.hostRole; // older saves
     delete this.infra.auto; delete this.infra.hostRole;                                              // hostless mode no longer exists
     this.engine.infra = this.infra;
-    const every = { board: 2000, log: 1500 };
+    const every = { board: 2000, log: 1500, backup: 60000, history: 900, identity: 15000, recap: 5000 };
     const safe = (name, fn) => setInterval(() => fn().catch((e) => this.error(e, name)), every[name] ?? 700);
     safe('board', () => this.boardTick()); safe('dash', () => this.dashWorker()); safe('log', () => this.flushLog());
-    safe('jury', () => this.juryWorker()); safe('rename', () => this.renameWorker()); safe('profile', () => this.profileWorker());
+    safe('history', () => this.historyWorker()); safe('backup', () => this.backupWorker());
+    safe('jury', () => this.juryWorker()); safe('rename', () => this.renameWorker()); safe('profile', () => this.profileWorker()); safe('identity', () => this.identityWorker()); safe('recap', () => this.recapWorker());
     setInterval(() => this.art.loadAll().catch((e) => this.error(e, 'art refresh')), 6 * 3600e3); // keeps the CDN links fresh
   }
 
@@ -72,6 +80,7 @@ export class Server {
   /** Engine callback. Default = #killfeed (append-only); official comms go to #announcements. */
   async announce(text, opts = {}) {
     if (opts.channel === 'announcements') await this.post('announcements', text);
+    else if (opts.channel === 'jury') await this.post('jury', text, { allowedMentions: { users: opts.mention ?? [] } }); // pings only the jurors who still have to vote
     else {
       this.recent.push({ t: Date.now(), text: text.split('\n')[0].slice(0, 160) });
       this.recent = this.recent.slice(-20);
@@ -81,4 +90,4 @@ export class Server {
   }
 }
 
-mixin(Server, LoggingMethods, BoardMessageMethods, VictoryMethods, RoleMethods, PermissionMethods, StructureMethods, ContentMethods, ReleaseMethods, RoomMethods, NamingMethods, ProfileMethods, DashboardMethods);
+mixin(Server, LoggingMethods, BoardMessageMethods, VictoryMethods, RoleMethods, PermissionMethods, StructureMethods, ContentMethods, ReleaseMethods, RoomMethods, ColorMethods, IdentityMethods, RecapMethods, NamingMethods, ProfileMethods, DashboardMethods, HistoryMethods, BackupMethods);

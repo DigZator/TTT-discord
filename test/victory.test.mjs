@@ -1,3 +1,4 @@
+import "./strict.mjs";
 // Victory Board: pure formatter + the store hook that repaints after score writes. Run: npm test
 import test from 'node:test';
 import assert from 'node:assert/strict';

@@ -99,6 +99,13 @@ export const commands = [
     .setName('board')
     .setDescription('Render the battlefield with your range highlighted (private)'),
   
+  // replay (host only)
+  new SlashCommandBuilder()
+    .setName('replay')
+    .setDescription('Host: replay a game day by day (this game, or an archive/backup file)')
+    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
+    .addAttachmentOption((o) => o.setName('file').setDescription('Archive or backup JSON from #game-results / the backups thread (empty = this game)').setRequired(false)),
+
   // victory-board
   new SlashCommandBuilder()
     .setName('victory-board')

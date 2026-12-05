@@ -15,7 +15,7 @@ export class ProfileMethods {
 
   profilePayload(rec) {
     const e = this.engine, p = rec.uid ? e.players.get(rec.uid) : null; if (!p) return null;
-    const when = this.released ? 'Your dashboard thread is right below this message.' : e.state.status === 'lobby' ? 'Your dashboard thread will appear in this room when the map opens.' : `Your dashboard thread will appear in this room when the map opens ${e.nextEventTime() ? `<t:${unix(e.nextEventTime())}:R>` : 'soon'}.`;
+    const when = 'Your dashboard thread is right below this message; the same customisation buttons are there. The action buttons appear on it once the game is active.';
     const url = this.art.url(p.id);
     const col = this.colorOf(p.id), embed = new EmbedBuilder().setColor(col ? embedColor(col) : 0x5865f2).setTitle(`🪖 Welcome, ${p.name}`)
       .setDescription(`This is your **private room**. Only you and the host can see it. Use it for notes and planning; the game itself is played from your dashboard.\n${when}`)
@@ -67,6 +67,7 @@ export class ProfileMethods {
       try { await this.art.setFromAttachment(uid, att); return i.editReply('✅ Display art updated.'); }
       catch (err) { return i.editReply(`❌ ${err.message}`); }
     }
+    if (id === 'p:themebtn') { const rec = this.roomOf(uid); return i.reply({ flags: EPH, content: '🎨 Choose the theme for your private maps.', components: [row(this.themeSelect('p:theme', 'Your map theme (private renders)', rec.theme, 'Same as the server board'))] }); }
     if (id === 'p:theme') {
       await i.deferReply({ flags: EPH }); const rec = this.roomOf(uid), v = i.values[0];
       rec.theme = THEMES[v] ? v : null; this.saveInfra(); this.queueProfile(rec.n);

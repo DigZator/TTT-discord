@@ -1,6 +1,7 @@
 // Roster: joining, tank names, replacing and removing players.
 import { START_HEARTS, START_AP } from '../constants.js';
 import { ok, fail } from '../util.js';
+import { skeleton, mixedScript, isReserved } from './names.js';
 
 export class RosterMethods {
   // ---------- lobby ----------
@@ -22,7 +23,10 @@ export class RosterMethods {
     });
   }
 
-  _nameTaken(name, exceptId) { const l = name.toLowerCase(); return [...this.players.values()].some((p) => p.id !== exceptId && p.name.toLowerCase() === l); }
+  _nameTaken(name, exceptId) { const l = skeleton(name); return [...this.players.values()].some((p) => p.id !== exceptId && skeleton(p.name) === l); }
+
+  /** ID-08: another player's Discord account name, or a look-alike of it (account names are public, so a copy would impersonate them). */
+  _impersonates(name, exceptId) { const l = skeleton(name); return [...this.players.values()].some((p) => p.id !== exceptId && p.username && skeleton(p.username) === l); }
 
   _uniqueName(base, exceptId) { let n = base, k = 2; while (this._nameTaken(n, exceptId)) n = `${base}-${k++}`; return n; }
 
@@ -38,7 +42,12 @@ export class RosterMethods {
       else {
         if (clean.length < 3 || clean.length > 16) return fail('A tank name must be 3–16 characters.');
         if (!/^[\p{L}\p{N}][\p{L}\p{N} _.'-]*$/u.test(clean)) return fail('Use letters, numbers, spaces and . _ - \' only, and start with a letter or number.');
-        if (this._nameTaken(clean, uid)) return fail(`**${clean}** is already taken. Pick another name.`);
+        if (!host && mixedScript(clean)) return fail('Do not mix Latin letters with Cyrillic or Greek ones in one name (look-alike characters).');
+        if (!host && isReserved(clean)) return fail('That name could be mistaken for the Host, the bot or a server channel. Pick another name.');
+        if (!host && /^[a-p]1[0-6]$/i.test(clean)) // tiles A10–P16; shorter names already fail the length rule
+          return fail('A name that looks like a map tile (such as C12) would be confusing in commands. Pick another name.');
+        if (this._nameTaken(clean, uid)) return fail(`**${clean}** is already taken, or looks too much like another tank's name. Pick another name.`);
+        if (!host && this._impersonates(clean, uid)) return fail("That name is too close to another player's account name. Pick another name.");
         tankName = name = clean;
       }
       const old = p.name; p.tankName = tankName; p.name = name;

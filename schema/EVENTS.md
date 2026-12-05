@@ -32,20 +32,20 @@ Generated from `schema/event.v2.json`; edit that file, then run `node tools/gen-
 
 | Type | Meaning | Required fields | Optional fields |
 | --- | --- | --- | --- |
-| `game.start` | The Host started the game. | `players`: int, `grid`: int, `minPlayers`: int | `expectedPlayers`: any |
+| `game.start` | The Host started the game. Carries the time zone and the daily schedule in force at the start. | `players`: int, `grid`: int, `minPlayers`: int | `expectedPlayers`: any, `tz`: string, `schedule`: object |
 | `game.map` | The map was released and tanks placed. | `grid`: int, `firstWindow`: string | — |
 | `game.activate` | The first operation window opened. | — | — |
 | `game.end` | The game ended. | `kind`: string | `scores`: array |
 | `game.reset` | A new game began; the log restarted. | — | — |
-| `game.pause` | The Host paused the game. | — | — |
-| `game.resume` | The Host resumed the game. | `minutes`: int, `caught`: array, `skipped`: array | — |
-| `schedule.change` | The Host changed the daily schedule. | `schedule`: object | — |
+| `game.pause` | The Host paused the game. Nothing scheduled fires while paused. | — | `status`: string |
+| `game.resume` | The Host resumed the game. mode shift: the part of the pause that fell on the current daily cycle (shiftMs, added to state.shiftMs) moves that cycle's remaining events later; the shift ends with that cycle's window close, so the next day is on the normal schedule. mode skip: the original clock is kept; performed lists the missed events the Host chose to perform now, skipped the ones that were dropped (each also has a sched.run entry). | `minutes`: int, `mode`: enum:shift,skip | `shiftMs`: int, `skipped`: array, `caught`: array, `performed`: array, `closed`: array |
+| `schedule.change` | The Host changed the daily schedule. The times are real clock times; any pause shift was absorbed into them (clearedShiftMs). | `schedule`: object | `clearedShiftMs`: int |
 | `settings.change` | The Host changed game settings. | `settings`: object | — |
 | `player.join` | A player joined. | `uid`: string, `username`: string|null | `slot`: any |
 | `player.replace` | A tank moved to a different Discord account. | `from`: string, `to`: string, `username`: string|null | — |
 | `player.remove` | A player was removed before the game started. | `uid`: string, `mode`: string | — |
 | `name.change` | A tank was renamed. | `uid`: string, `name`: string | `old`: any, `tankName`: any, `host`: any |
-| `action.move` | Command summary of a move. The tiles themselves are the move.step events under the same cmd. | `uid`: string, `dir`: string, `amount`: int | — |
+| `action.move` | Command summary of a move. amount = the tiles that succeeded (each is a move.step under the same cmd). When a longer move stopped early, requested is what was asked and stopped says why. | `uid`: string, `dir`: string, `amount`: int | `requested`: int, `stopped`: string |
 | `move.step` | One tile of a move. Carries the AP and position change for that tile. | `uid`: string, `dir`: string, `step`: int, `of`: int | — |
 | `action.attack` | A tank attacked another. | `uid`: string, `target`: string, `eliminated`: boolean | — |
 | `action.upgrade` | A tank invested AP in range. | `uid`: string, `amount`: int | — |
@@ -58,8 +58,8 @@ Generated from `schema/event.v2.json`; edit that file, then run `node tools/gen-
 | `peace.reject` | An attack rejected World Peace. | `by`: string | — |
 | `eliminate` | A tank was eliminated. | `uid`: string, `cause`: string, `placement`: int | `by`: string|null |
 | `jury.remind` | Jurors who had not voted were reminded. | `count`: int | — |
-| `jury.round` | Full record of one jury round, written just before the tally: who could vote, how each juror voted (null = did not vote), and votes that did not count. | `round`: int, `jurors`: array, `votes`: object, `counts`: object, `bonus`: object, `void`: object | — |
-| `jury.tally` | Jury tally: counted votes and bonus AP earned per tank. | `counts`: object, `bonus`: object | — |
+| `jury.round` | Full record of one jury round, written just before the tally (skipped:true = the Host chose not to count it after a pause: voting was stopped, counts and bonus are empty and the votes were discarded): who could vote, how each juror voted (null = did not vote), and votes that did not count. | `round`: int, `jurors`: array, `votes`: object, `counts`: object, `bonus`: object, `void`: object | `skipped`: boolean, `reason`: string |
+| `jury.tally` | Jury tally: counted votes and bonus AP earned per tank. | `counts`: object, `bonus`: object | `skipped`: boolean |
 | `ap.daily` | Daily AP grant; grants[uid] = [base, jury bonus]. | `grants`: object | — |
 | `penalty` | Inactivity penalty at the window close. | `lazy`: array, `dead`: array | `skipped`: boolean |
 | `admin.revive` | The Host revived a tank. | `uid`: string, `hearts`: int, `ap`: int | — |
@@ -69,7 +69,7 @@ Generated from `schema/event.v2.json`; edit that file, then run `node tools/gen-
 | `role.change` | A Discord game role was changed for a member. | `uid`: string, `to`: string | `from`: array, `reason`: string |
 | `art.upload` | A tank's display art was set. | `uid`: string | `msgId`: string |
 | `art.remove` | A tank's display art was removed. | `uid`: string | — |
-| `sched.run` | A scheduled operation ran, with its result. | `name`: string, `ok`: boolean | `scheduled`: string, `lateMin`: number, `manual`: boolean, `error`: string, `skipped`: boolean |
+| `sched.run` | A scheduled operation ran, with its result. | `name`: string, `ok`: boolean | `scheduled`: string, `lateMin`: number, `manual`: boolean, `error`: string, `skipped`: boolean, `reason`: string |
 | `bot.error` | The bot caught an error. | `where`: string, `message`: string | — |
 | `bot.recover` | After an unclean stop the event log corrected stored values. | `fixed`: array | — |
 | `archive.step` | One step of the archive pipeline. | `step`: string, `ok`: boolean | `source`: string, `detail`: string |

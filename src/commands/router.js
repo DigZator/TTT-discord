@@ -21,7 +21,7 @@ export function registerInteractions({ client, engine, server, host, store }) {
           : f.value ? [] : [{ name: 'No tanks in your range', value: '__none__' }]);
       }
       if (i.isButton() || i.isStringSelectMenu() || i.isUserSelectMenu() || i.isModalSubmit()) {
-        if (/^(d|m):/.test(i.customId)) return await server.dash(i);
+        if (/^(d|m):/.test(i.customId)) return await server.dash(i); // dashboard buttons
         if (/^h[mr]?:/.test(i.customId)) return await host.handle(i);
         if (/^pm?:/.test(i.customId)) return await server.profileInteraction(i);
         return;
@@ -45,8 +45,8 @@ export function registerInteractions({ client, engine, server, host, store }) {
           if (!res.ok) { free.uid = null; return await i.editReply(res.msg); }
           await server.assignRoom(free.n, uid);
           const p = engine.players.get(uid), col = server.colorOf(uid);
-          await server.post('announcements', `👋 **${p.name}** (@${i.user.username}) joined the game as **${col?.name ?? 'a new tank'}** (${engine.players.size}/${engine.maxPlayers}).`);
-          return await i.editReply(`${res.msg}\nYour tank colour: **${col?.name ?? '—'}**. Your private room: <#${free.channel}>. Set your tank name and display art there.`);
+          await server.post('announcements', `👋 A new tank joined the game (${engine.players.size}/${engine.maxPlayers}). Tank and player identities stay hidden until the map is released.`); // CF-15: anonymous
+          return await i.editReply(`${res.msg}\nYour tank colour: **${col?.name ?? '—'}**. Your private room: <#${free.channel}>. Your dashboard thread is in that room: set your tank name and display art there. The action buttons appear once the game is active.`);
         }
         case 'tank-art': {
           await i.deferReply({ flags: EPH });

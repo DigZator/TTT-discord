@@ -16,7 +16,7 @@ export { EVENT_VERSION };
 // Command events that carry the command's input and outcome.
 const COMMAND_TYPES = (t) => t.startsWith('action.') || t === 'vote.cast' || t === 'peace.declare';
 export const TANK_FIELDS = ['name', 'x', 'y', 'hearts', 'ap', 'invested', 'alive', 'active', 'placement', 'seq'];
-export const STATE_FIELDS = ['status', 'round', 'voteOpen', 'paused', 'peaceActive', 'peaceUsed', 'peaceAt', 'peaceBy', 'grid', 'pendingBonus', 'elimSeq', 'endedAt'];
+export const STATE_FIELDS = ['status', 'round', 'voteOpen', 'paused', 'peaceActive', 'peaceUsed', 'peaceAt', 'peaceBy', 'grid', 'pendingBonus', 'elimSeq', 'endedAt', 'shiftMs', 'skipDay'];
 
 const clone = (v) => (v === undefined ? null : JSON.parse(JSON.stringify(v)));
 const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
@@ -48,7 +48,8 @@ export class EventMethods {
     }
     for (const f of STATE_FIELDS) if (s.state[f] !== undefined && !same(this.state[f], s.state[f])) { fixed.push(`state.${f}: ${JSON.stringify(this.state[f])} → ${JSON.stringify(s.state[f])}`); this.state[f] = s.state[f]; }
     const last = this.events.at(-1);
-    if (fixed.length && last?.ts && (!this.state.cursor || this.state.cursor < last.ts)) this.state.cursor = last.ts; // never re-run what the log shows as done
+    const lastGame = last?.ts ? DateTime.fromISO(last.ts).setZone(this.tz).minus(this.state.shiftMs ?? 0) : null; // the cursor is in game-clock time
+    if (fixed.length && lastGame && (!this.state.cursor || DateTime.fromISO(this.state.cursor) < lastGame)) this.state.cursor = lastGame.toISO(); // never re-run what the log shows as done
     if (fixed.length) { this._saveState(); this._rebase(); }
     return fixed;
   }

@@ -51,6 +51,19 @@ export class SettingsMethods {
     });
   }
 
+  /** CF-10: Show Killer. false (default) = the killfeed names only the victim; true = a killing blow names the killer and a penalty elimination reads "eliminated by inactivity". Host-changeable at any time. */
+  get showKiller() { return !!this.state.settings?.showKiller; }
+
+  setShowKiller(on) {
+    return this.lock.run(async () => {
+      const st = this.state, before = this.showKiller;
+      st.settings = { ...(st.settings ?? {}), showKiller: !!on }; this._saveState();
+      this._event('settings.change', { settings: st.settings });
+      this._flush('settings');
+      return ok(`🎯 Show Killer is now **${on ? 'ON' : 'OFF'}** (was ${before ? 'on' : 'off'}).`);
+    });
+  }
+
   /** Overcrowding guard used by start(). */
   _gridFits(size, n) { return size * size >= n * MIN_TILES_PER_PLAYER; }
 }

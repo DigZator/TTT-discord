@@ -84,7 +84,9 @@ export class Server {
     else {
       this.recent.push({ t: Date.now(), text: text.split('\n')[0].slice(0, 160) });
       this.recent = this.recent.slice(-20);
-      await this.post('killfeed', text);
+      const role = opts.pingTank ? this.infra?.roles?.tank : null; // CF-16: the two window reminders ping the Tank role
+      if (role) await this.post('killfeed', `<@&${role}> ${text}`, { allowedMentions: { roles: [role] } });
+      else await this.post('killfeed', text);
     }
     this.boardDirty = true;
   }

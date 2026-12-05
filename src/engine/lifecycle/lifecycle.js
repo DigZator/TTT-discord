@@ -16,13 +16,13 @@ export class LifecycleMethods {
       if (!this._gridFits(st.grid, n)) { st.grid = null; return fail(`A ${this.gridInfo().size}×${this.gridInfo().size} grid is too small for ${n} players. Raise the grid size in Settings.`); }
       st.startedAt = this.now().toISO();
       this._log('start', `${n} players, grid ${st.grid}×${st.grid}`);
-      this._event('game.start', { players: n, grid: st.grid, minPlayers: this.minPlayers, expectedPlayers: st.settings?.expectedPlayers ?? null });
+      this._event('game.start', { players: n, grid: st.grid, minPlayers: this.minPlayers, expectedPlayers: st.settings?.expectedPlayers ?? null, tz: this.tz, schedule: { ...this.sch } });
       this.hooks.scheduleChanged?.(); // the rulebook quotes the grid
       const at = this.mapTime(), first = this.firstWindowAfter(at), u = (dt) => Math.floor(dt.toSeconds());
       if (at <= this.now()) { await this._openMap(); return ok('Game started: the map is open.'); }
       Object.assign(st, { status: 'scheduled', mapAt: at.toISO() });
       this._saveState(); this.hooks.touchAll?.();
-      await this.announce(`🗓️ **Tank Turn Tactics is scheduled.** ${n} tanks.\nThe map and the alliance forum open <t:${u(at)}:t> (<t:${u(at)}:R>). Starting positions stay hidden until then.\nThe first operation window (${this.windowText()}) opens <t:${u(first)}:F>.`, { channel: 'announcements' });
+      await this.announce(`🗓️ **Tank Turn Tactics is scheduled.** ${n} tanks.\nThe map and the alliance forum open <t:${u(at)}:t> (<t:${u(at)}:R>). Starting positions stay hidden until then.\nThe first operation window (${this.windowStamp()}) opens <t:${u(first)}:F>.`, { channel: 'announcements' });
       return ok(`Game scheduled. The map opens <t:${u(at)}:R>.`);
     });
   }
@@ -38,7 +38,7 @@ export class LifecycleMethods {
   async _openMap() {
     const st = this.state, now = this.now(), act = this.firstWindowAfter(now), u = (dt) => Math.floor(dt.toSeconds());
     this._spawnAll();
-    Object.assign(st, { status: 'briefing', mapAt: null, mapOpenedAt: now.toISO(), activateAt: act.toISO(), cursor: now.toISO(),
+    Object.assign(st, { status: 'briefing', mapAt: null, mapOpenedAt: now.toISO(), activateAt: act.toISO(), cursor: this.gnow().toISO(),
       round: 1, voteOpen: false, pendingBonus: {} });
     this._saveState();
     this._log('map', `released, ${this.players.size} tanks placed; first window ${act.toISO()}`);
@@ -49,16 +49,17 @@ export class LifecycleMethods {
   }
 
   // Briefing -> Active, at the first 6 PM after the map opened: dashboards go live, no AP, no jury tally.
-  async _activate() {
+  async _activate({ windowOpen = true } = {}) {
     const st = this.state;
     for (const p of this.living()) { p.active = false; this._save(p); }
-    const a = DateTime.fromISO(st.activateAt), c = DateTime.fromISO(st.cursor);
+    const a = DateTime.fromISO(st.activateAt).minus(this.shiftMs()), c = DateTime.fromISO(st.cursor); // the cursor is in game-clock time
     Object.assign(st, { status: 'active', voteOpen: true, cursor: (c > a ? c : a).toISO() }); // cursor jump: the 6 PM daily event must not also fire
     this._saveState();
     this._log('activate', 'first operation window open; no AP granted');
     this._event('game.activate', {}, { key: 'activate' });
     this.hooks.touchAll?.();
-    await this.announce(`🔔 **${this.startText()} — the first operation window is open until ${this.endText()}.** Dashboards are live. No AP is granted for this first window.`, { channel: 'announcements' });
+    await this.announce(windowOpen ? `🔔 **${this.startStamp()} — the first operation window is open until ${this.endStamp()}.** Dashboards are live. No AP is granted for this first window.`
+      : `🔔 **The game is now active.** Dashboards are live, but the first operation window was skipped because of the pause: it opens ${this.startStamp()} on the next day. No AP is granted for it.`, { channel: 'announcements' });
   }
 
   newGame() {

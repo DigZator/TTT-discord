@@ -155,6 +155,22 @@ export class Store {
       else this.statePage = (await this.n.pages.create({ parent: { database_id: this.db.game }, properties })).id;
     });
   }
+  // Archive job progress: a local file (synchronous, survives a Notion outage) plus a Notion row; the higher rev wins on load.
+  saveArchiveJob(job) {
+    try { fs.mkdirSync(this.eventDir, { recursive: true }); fs.writeFileSync(path.join(this.eventDir, 'archive-job.json'), JSON.stringify(job)); } catch (e) { console.warn('Could not write the archive job file:', e.message); }
+    this._enqueue('archive', async () => {
+      const properties = { Key: title('archive'), Value: text(JSON.stringify(this._archiveLive ?? job)) };
+      if (this.archivePage) await this.n.pages.update({ page_id: this.archivePage, properties });
+      else this.archivePage = (await this.n.pages.create({ parent: { database_id: this.db.game }, properties })).id;
+    });
+    this._archiveLive = job;
+  }
+  async readArchiveJob() {
+    let local = null, remote = null;
+    try { local = JSON.parse(fs.readFileSync(path.join(this.eventDir, 'archive-job.json'), 'utf8')); } catch { /* none */ }
+    try { for (const pg of await this._queryAll(this.db.game)) if (txt(pg.properties.Key) === 'archive' && !pg.archived) { this.archivePage = pg.id; remote = JSON.parse(txt(pg.properties.Value)); } } catch (e) { console.warn('Could not read the archive job from Notion:', e.message); }
+    return [local, remote].filter(Boolean).sort((a, b) => (b.rev ?? 0) - (a.rev ?? 0))[0] ?? null;
+  }
   saveInfra(infra) {
     this._enqueue('infra', async () => {
       const properties = { Key: title('infra'), Value: text(JSON.stringify(infra)) };

@@ -21,7 +21,16 @@ async function active(n) {
   at('2026-12-08T18:00:10'); await e.tick();
   return e;
 }
-const place = (e, uid, x, y) => { const p = e.players.get(uid); p.x = x; p.y = y; e._flush('test'); };
+// Hand-placing a tank: any other living tank already on that tile is first moved to a free one, so random spawns cannot collide (EN-23).
+const place = (e, uid, x, y) => {
+  const p = e.players.get(uid), size = e.gridSize();
+  for (const o of e.players.values()) {
+    if (o === p || !o.alive || o.x !== x || o.y !== y) continue;
+    const taken = new Set([...e.players.values()].filter((q) => q.alive && q.x != null).map((q) => `${q.x},${q.y}`)); taken.add(`${x},${y}`);
+    outer: for (let yy = size - 1; yy >= 0; yy--) for (let xx = size - 1; xx >= 0; xx--) if (!taken.has(`${xx},${yy}`)) { o.x = xx; o.y = yy; break outer; }
+  }
+  p.x = x; p.y = y; e._flush('test');
+};
 
 test('a 3-tile move is three ordered step events under one command, then a summary', async () => {
   const e = await active(3); place(e, 'u1', 2, 2); place(e, 'u2', 9, 9); place(e, 'u3', 9, 8);
@@ -39,8 +48,8 @@ test('a 3-tile move is three ordered step events under one command, then a summa
   assert.equal(e.players.get('u1').x, 5); assert.equal(e.players.get('u1').ap, 2);
 });
 
-test('a blocked move records one failure and no step events', async () => {
-  const e = await active(3); place(e, 'u1', 2, 2); place(e, 'u2', 4, 2); place(e, 'u3', 9, 9);
+test('a move blocked at its first step records one failure and no step events', async () => {
+  const e = await active(3); place(e, 'u1', 2, 2); place(e, 'u2', 3, 2); place(e, 'u3', 9, 9);
   e.players.get('u1').ap = 5; e._flush('test');
   const n = e.events.length;
   assert.equal((await e.move('u1', 'right', 3)).ok, false);
@@ -76,7 +85,7 @@ test('the sequence continues strictly after a restart', async () => {
 });
 
 test('a scripted game produces only schema-valid events (the strict engine throws otherwise)', async () => {
-  const e = await active(4); place(e, 'u1', 3, 3); place(e, 'u2', 4, 3); place(e, 'u3', 12, 12); place(e, 'u4', 12, 11);
+  const e = await active(4); place(e, 'u1', 3, 3); place(e, 'u2', 4, 3); place(e, 'u3', 9, 9); place(e, 'u4', 9, 8);
   e.players.get('u1').ap = 9; e._flush('test');
   await e.move('u1', 'up', 2); await e.attack('u1', 'u2'); await e.heal('u1'); await e.upgrade('u1', 2); await e.transfer('u1', 'u2', 1); await e.pass('u3'); await e.move('u1', 'up', 99);
   e.record('role.change', { uid: 'u1', from: ['spectator'], to: 'tank' }); e.record('art.upload', { uid: 'u1', msgId: '1' }); e.record('art.remove', { uid: 'u1' });

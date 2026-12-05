@@ -15,7 +15,9 @@ export function hostText(ev, nm) {
     case 'game.end': return ev.kind === 'host' ? 'Game ended by the host.' : `Game ended (${ev.kind}).` + (ev.scores?.length ? ' Points: ' + ev.scores.filter((s) => s.victory + s.placement > 0).map((s) => `${nm(s.uid)} ${s.victory + s.placement}`).join(', ') : '');
     case 'game.reset': return 'Game reset; new event log started.';
     case 'game.pause': return 'Game paused.';
-    case 'game.resume': return `Game resumed after ${ev.minutes} min (caught up: ${ev.caught?.join(', ') || 'nothing'}; skipped: ${ev.skipped?.join(', ') || 'nothing'}).`;
+    case 'game.resume': return ev.mode === 'skip' ? `Game resumed after ${ev.minutes} min, original clock kept (performed now: ${ev.performed?.join(', ') || 'nothing'}; closed at once: ${ev.closed?.join(', ') || 'nothing'}; skipped: ${ev.skipped?.join(', ') || 'nothing'}).`
+      : ev.mode === 'shift' ? (ev.shiftMs ? `Game resumed after ${ev.minutes} min; the rest of the current cycle moved ${Math.round(ev.shiftMs / 60000)} min later (this cycle only).` : `Game resumed after ${ev.minutes} min; nothing was missed, so nothing moved.`)
+      : `Game resumed after ${ev.minutes} min (caught up: ${ev.caught?.join(', ') || 'nothing'}; skipped: ${ev.skipped?.join(', ') || 'nothing'}).`; // older log
     case 'schedule.change': return `Schedule changed: ${JSON.stringify(ev.schedule)}.`;
     case 'settings.change': return `Settings changed: ${JSON.stringify(ev.settings)}.`;
     case 'player.join': return `${n(ev.uid)} joined (@${ev.username ?? '?'}).`;
@@ -27,7 +29,7 @@ export function hostText(ev, nm) {
     case 'role.change': return `Role for ${n(ev.uid)}: ${ev.to}${ev.reason ? ` (${ev.reason})` : ''}.`;
     case 'art.upload': return `${n(ev.uid)} set display art.`;
     case 'art.remove': return `${n(ev.uid)} removed display art.`;
-    case 'sched.run': return `Scheduled ${ev.name}${ev.manual ? ' (manual)' : ''}: ${ev.ok ? (ev.skipped ? 'no effect' : 'ok') : `FAILED — ${ev.error}`}.`;
+    case 'sched.run': if (ev.name === 'shift_end') return 'The pause shift ended with the shifted window; the schedule is back to normal.'; return `Scheduled ${ev.name}${ev.manual ? ' (manual)' : ''}: ${ev.ok ? (ev.reason === 'pause' ? 'skipped (fell inside a pause)' : ev.reason === 'shift' ? 'dropped (swallowed by a long shift)' : ev.reason === 'resume' ? 'performed at resume' : ev.skipped ? 'no effect' : 'ok') : `FAILED — ${ev.error}`}.`;
     case 'bot.error': return `Bot error in ${ev.where}: ${ev.message}`;
     case 'bot.recover': return `Recovery after an unclean stop: ${ev.fixed.length} value(s) corrected from the event log.`;
     case 'archive.step': return `Archive ${ev.step}${ev.source ? ` (${ev.source})` : ''}: ${ev.ok ? 'ok' : 'FAILED'}${ev.detail ? ` — ${ev.detail}` : ''}.`;
@@ -40,7 +42,7 @@ export function hostText(ev, nm) {
     case 'action.fail': return `${n(ev.uid)} failed \`${ev.action}\`: ${ev.reason}`;
     case 'vote.cast': return `${n(ev.uid)} voted for ${n(ev.target)}.`;
     case 'jury.remind': return `Jury reminder sent (${ev.count} juror${ev.count === 1 ? '' : 's'} had not voted).`;
-    case 'jury.tally': return 'Jury tally: ' + (Object.entries(ev.counts ?? {}).map(([t, c]) => `${nm(t)} ${c} vote${c === 1 ? '' : 's'}${ev.bonus?.[t] ? ` (+${ev.bonus[t]} AP)` : ''}`).join(', ') || 'no votes') + '.';
+    case 'jury.tally': if (ev.skipped) return 'Jury tally skipped after a pause: voting stopped, the round\'s votes were discarded.'; return 'Jury tally: ' + (Object.entries(ev.counts ?? {}).map(([t, c]) => `${nm(t)} ${c} vote${c === 1 ? '' : 's'}${ev.bonus?.[t] ? ` (+${ev.bonus[t]} AP)` : ''}`).join(', ') || 'no votes') + '.';
     case 'ap.daily': return 'AP granted: ' + Object.entries(ev.grants ?? {}).map(([u, [b, j]]) => `${nm(u)} +${b}${j ? `+${j} jury` : ''}`).join(', ') + '.';
     case 'penalty': return ev.skipped ? 'Inactivity penalty skipped (bot offline).' : `Inactivity penalty: ${ev.lazy?.length ? ev.lazy.map(nm).join(', ') + ' lost a heart' : 'nobody penalised'}${ev.dead?.length ? `; eliminated: ${ev.dead.map(nm).join(', ')}` : ''}.`;
     case 'eliminate': return `${n(ev.uid)} eliminated (${ev.cause}${ev.by ? ` by ${nm(ev.by)}` : ''}), placement #${ev.placement}.`;
@@ -48,7 +50,8 @@ export function hostText(ev, nm) {
     case 'peace.reject': return `World Peace rejected by ${n(ev.by)}'s attack.`;
     case 'admin.set': return `Host set ${n(ev.uid)}.${ev.field}: ${ev.before} → ${ev.after}.`;
     case 'admin.revive': return `Host revived ${n(ev.uid)} (${ev.hearts} heart, ${ev.ap} AP).`;
-    case 'admin.flag': return `Host ${ev.reason ? 'flagged' : 'cleared the flag on'} ${n(ev.uid)}${ev.reason ? `: ${ev.reason}` : ''}.`;
+    case 'admin.flag': // legacy: the Host Flag tool was removed (OD-14); old logs still read
+       return `Host ${ev.reason ? 'flagged' : 'cleared the flag on'} ${n(ev.uid)}${ev.reason ? `: ${ev.reason}` : ''}.`;
     case 'sys.delta': return `Unattributed state change (${ev.reason || 'system'}).`;
     default: return `${ev.type} ${JSON.stringify(Object.fromEntries(Object.entries(ev).filter(([k]) => !['v', 'seq', 'ts', 'type', 'day', 'round', 'changes', 'state', 'key'].includes(k))))}`;
   }

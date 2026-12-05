@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "type": "module",
   "main": "src/index.js",
-  "scripts": { "start": "node src/index.js", "test": "node --test test/lifecycle.test.mjs test/victory.test.mjs test/events.test.mjs test/features.test.mjs test/ordering.test.mjs", "setup-notion": "node setup-notion.js", "migrate-notion": "node migrate-notion.js", "backup": "node backup.js", "restore": "node restore.js" },
+  "scripts": { "start": "node src/index.js", "test": "node --test test/lifecycle.test.mjs test/victory.test.mjs test/events.test.mjs test/features.test.mjs test/ordering.test.mjs test/pause.test.mjs test/replay.test.mjs test/replay-host.test.mjs test/archive.test.mjs test/patch1.test.mjs test/patch2.test.mjs test/patch3.test.mjs test/patch4.test.mjs test/patch5.test.mjs test/patch6.test.mjs test/patch7.test.mjs test/patch8.test.mjs test/patch9.test.mjs test/patch10.test.mjs", "setup-notion": "node setup-notion.js", "migrate-notion": "node migrate-notion.js", "backup": "node backup.js", "restore": "node restore.js" },
   "engines": { "node": ">=18.17" },
   "dependencies": {
     "@napi-rs/canvas": "^0.1.53",

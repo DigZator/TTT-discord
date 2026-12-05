@@ -14,10 +14,22 @@ export class ActionMethods {
       return this._command(uid, { action: name, ...args }, recv, async () => {
         const res = await this._actInner(uid, fn, window);
         if (!res.ok && this.players.has(uid)) this._event('action.fail', { uid, action: name, args, reason: res.msg.replace(/^❌ /, '') });
+        this._checkInvariants(name, uid);
         this._saveState(); this._flush(name);
         return res;
       });
     });
+  }
+
+  // EN-23: after every player command the rules must still hold. A violation cannot be undone here (the action already
+  // happened), so it is logged as bot.error and shown to the Host; the player's command is not blocked. Tests fail loudly.
+  _checkInvariants(name, uid) {
+    const errs = this.invariantErrors();
+    if (!errs.length) return;
+    const msg = `invariant broken after ${name} by ${uid}: ${errs.join('; ')}`.slice(0, 300);
+    this._event('bot.error', { where: 'invariants', message: msg });
+    this.hooks.log?.(`⚠️ **invariants** ${msg}`);
+    if (process.env.TTT_STRICT_EVENTS) throw new Error(msg);
   }
 
   async _actInner(uid, fn, window) {
@@ -26,28 +38,32 @@ export class ActionMethods {
     const p = this.players.get(uid);
     if (!p) return fail('You are not in this game.');
     if (!p.alive) return fail('Your tank is eliminated. You can still /vote.');
-    if (window && !this.inWindow()) return fail(`Outside the operation window (${this.windowText()}).`);
+    if (window && !this.inWindow()) return fail(`Outside the operation window (${this.windowStamp()}).`);
     return fn(p);
   }
 
+  // OD-01: every step is evaluated separately (its own AP and tile check). At the first invalid step, that step and all later
+  // ones fail; the earlier steps stand and are charged. No step at all = a failed command (no AP, no activity).
   move(uid, dir, amount = 1) {
     return this._act(uid, (p) => {
       if (!Number.isInteger(amount) || amount < 1) return fail('Amount must be at least 1.');
-      if (p.ap < amount) return fail(`Not enough AP (moving ${amount} costs ${amount}, you have ${p.ap}).`);
       const size = this.gridSize(), [dx, dy] = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[dir];
       const occupied = new Set(this.living().filter((o) => o !== p).map((o) => `${o.x},${o.y}`));
-      // The whole path is validated first, so a blocked route costs nothing and moves nothing.
+      let done = 0, why = null;
       for (let s = 1; s <= amount; s++) {
-        const nx = p.x + dx * s, ny = p.y + dy * s;
-        if (nx < 0 || ny < 0 || nx >= size || ny >= size) return fail(`That path runs off the grid (you can move at most ${s - 1} that way).`);
-        if (occupied.has(`${nx},${ny}`)) return fail(`Your path is blocked by a tank at ${tile(nx, ny)} (you can move at most ${s - 1} that way).`);
+        const nx = p.x + dx, ny = p.y + dy;
+        if (p.ap < 1) why = `Not enough AP for step ${s} (each tile costs 1 AP, you have ${p.ap}).`;
+        else if (nx < 0 || ny < 0 || nx >= size || ny >= size) why = `Step ${s} would leave the grid.`;
+        else if (occupied.has(`${nx},${ny}`)) why = `Step ${s} is blocked by a tank at ${tile(nx, ny)}.`;
+        if (why) break;
+        // Each tile is its own event (own seq and timestamp) carrying its AP and position change.
+        p.ap -= 1; p.x = nx; p.y = ny; p.active = true; done++;
+        this._event('move.step', { uid, dir, step: s, of: amount });
       }
-      // The path is already validated, so every tile succeeds. Each tile is its own event (own seq and timestamp) carrying its AP and position change.
-      p.active = true;
-      for (let s = 1; s <= amount; s++) { p.ap -= 1; p.x += dx; p.y += dy; this._event('move.step', { uid, dir, step: s, of: amount }); }
+      if (!done) return fail(why);
       this._save(p);
-      this._event('action.move', { uid, dir, amount });
-      return ok(`🚜 Moved ${amount} tile${amount > 1 ? 's' : ''} ${dir} to **${tile(p.x, p.y)}**. AP left: ${p.ap}`);
+      this._event('action.move', { uid, dir, amount: done, ...(why ? { requested: amount, stopped: why } : {}) });
+      return ok(`🚜 Moved ${done} tile${done > 1 ? 's' : ''} ${dir} to **${tile(p.x, p.y)}**. AP left: ${p.ap}` + (why ? `\n⚠️ Only ${done} of ${amount} steps succeeded: ${why}` : ''));
     }, { name: 'move', args: { dir, amount } });
   }
 
@@ -55,6 +71,7 @@ export class ActionMethods {
     const raw = tid;
     return this._act(uid, async (p) => {
       tid = this._resolve(tid);
+      const bad = this._badTarget(tid); if (bad) return fail(bad);
       const t = this.players.get(tid);
       if (tid === uid) return fail('A tank cannot attack itself.');
       if (!t || !t.alive) return fail('Target is not a living tank.');
@@ -73,7 +90,7 @@ export class ActionMethods {
         this._eliminate(t, this.living().length - 1, 'attack', uid);
         this._save(p);
         this._log('kill', `${p.name} -> ${t.name}`);
-        await this.announce(`💀 **${p.name} eliminated ${t.name}.**`, { board: true });
+        await this.announce(this.showKiller ? `💀 **${p.name} eliminated ${t.name}.**` : `💀 **${t.name} was eliminated.**`, { board: true });
         await this._checkSolo();
       } else this._save(p, t);
       return ok(`💥 Attack landed on **${t.name}**. AP left: ${p.ap}`);
@@ -84,7 +101,7 @@ export class ActionMethods {
     return this._act(uid, (p) => {
       const cap = THRESH[THRESH.length - 1];
       if (p.invested >= cap) return fail('Your range is already at the maximum (7).');
-      if (amount < 1) return fail('Invest at least 1 AP.');
+      if (!Number.isInteger(amount) || amount < 1) return fail('Invest a whole number of AP, at least 1.');
       if (amount > cap - p.invested) return fail(`Only ${cap - p.invested} more AP can be invested in range.`);
       if (p.ap < amount) return fail('Not enough AP.');
       const before = rangeOf(p);
@@ -110,10 +127,11 @@ export class ActionMethods {
     const raw = tid;
     return this._act(uid, (p) => {
       tid = this._resolve(tid);
+      const bad = this._badTarget(tid); if (bad) return fail(bad);
       const t = this.players.get(tid);
       if (tid === uid) return fail('You cannot transfer AP to yourself.');
       if (!t || !t.alive) return fail('Target is not a living tank.');
-      if (amount < 1) return fail('Transfer at least 1 AP.');
+      if (!Number.isInteger(amount) || amount < 1) return fail('Transfer a whole number of AP, at least 1.');
       if (dist(p, t) > rangeOf(p)) return fail('Target is out of range.');
       if (p.ap < amount) return fail('Not enough AP.');
       p.ap -= amount; t.ap += amount; p.active = true; this._save(p, t);

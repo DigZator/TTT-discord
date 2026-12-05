@@ -13,7 +13,7 @@ export class RoomMethods {
     const rec = this.room(n); rec.uid = uid;
     const ch = await this.guild.channels.fetch(rec.channel);
     await ch.permissionOverwrites.set(await this._roomOv(uid));
-    if (this.released) await this.ensureDashThread(n); // before the map release there is no dashboard yet
+    try { await this.ensureDashThread(n); } catch (e) { this.error(e, `dashboard thread of room ${n}`); } // CF-11: the dashboard exists from /join (a failure is repaired later)
     this.saveInfra(); this.markJury(); this.touch(uid, true);
     this.queueRename(n); this.queueProfile(n);
     this.art.load(uid).then(() => { this.boardForce = true; });
@@ -27,7 +27,7 @@ export class RoomMethods {
   /** Frees a slot. The room is wiped and its dashboard thread deleted, unless the tank is only changing hands (keepThread). */
   async unassignRoom(n, { keepThread = false } = {}) {
     const rec = this.room(n), old = rec.uid; rec.uid = null;
-    const ch = await this.guild.channels.fetch(rec.channel).catch(() => null);
+    const ch = rec.channel ? await this.guild.channels.fetch(rec.channel).catch(() => null) : null; // null: deleted by the archive
     await ch?.permissionOverwrites.set(await this._roomOv(null));
     if (rec.thread) {
       const th = await this.guild.channels.fetch(rec.thread).catch(() => null);

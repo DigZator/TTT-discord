@@ -57,7 +57,7 @@ test('automatic grid uses the real player count at start; spawns and moves stay 
   const e = await active(6);
   assert.equal(e.state.grid, 11);
   for (const p of e.players.values()) { assert.ok(p.x >= 0 && p.x < 11 && p.y >= 0 && p.y < 11); }
-  const p = e.players.get('u1'); p.x = 10; p.y = 5;
+  [...e.players.values()].forEach((q, i) => { q.x = 0; q.y = i; }); const p = e.players.get('u1'); p.x = 10; p.y = 5;
   assert.equal((await e.move('u1', 'right')).ok, false, 'edge of an 11x11 grid');
   assert.equal((await e.adminSet('u1', 'position', 'L1')).ok, false, 'column L is outside an 11x11 grid');
 });
@@ -140,10 +140,11 @@ for (const seed of [1, 2, 3]) {
 test('failed actions are logged and change nothing; successful ones carry before/after deltas', async () => {
   const e = await active(3);
   const n = e.events.length, ap = e.players.get('u1').ap;
-  assert.equal((await e.move('u1', 'up', 99)).ok, false);
-  const fail = e.events.at(-1); assert.equal(fail.type, 'action.fail'); assert.equal(fail.action, 'move'); assert.equal(e.events.length, n + 1);
+  [...e.players.values()].forEach((q, i) => { q.x = 0; q.y = i + 2; }); e.players.get('u1').x = 5; e.players.get('u1').y = 0; e._flush('test'); // top row: the very first step leaves the grid
+  const n2 = e.events.length; assert.equal((await e.move('u1', 'up', 99)).ok, false);
+  const fail = e.events.at(-1); assert.equal(fail.type, 'action.fail'); assert.equal(fail.action, 'move'); assert.equal(e.events.length, n2 + 1);
   assert.equal(e.players.get('u1').ap, ap); assert.equal(fail.changes, undefined);
-  const p = e.players.get('u1'); p.x = 5; p.y = 5; e._flush('test');
+  const p = e.players.get('u1'); p.x = 5; p.y = 5; e._flush('test'); // the others stay parked in column A
   assert.ok((await e.move('u1', 'right', 1)).ok);
   const [step, mv] = e.events.slice(-2); assert.equal(mv.type, 'action.move'); assert.equal(step.type, 'move.step');
   assert.deepEqual(step.changes[0].set, { x: 6, ap: ap - 1, active: true }); assert.equal(step.cmd, mv.cmd);

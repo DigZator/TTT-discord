@@ -52,7 +52,8 @@ export function applyTail(snap, tail) {
   }
   merged.players = [...s.players.values()];
   merged.lastSeq = events.at(-1).seq;
-  merged.state.cursor = [merged.state.cursor, events.at(-1).ts].filter(Boolean).sort().at(-1); // never re-run what the log already shows as done
+  const lastGame = new Date(new Date(events.at(-1).ts).getTime() - (merged.state.shiftMs ?? 0)).toISOString(); // the cursor is in game-clock time
+  merged.state.cursor = [merged.state.cursor, lastGame].filter(Boolean).sort((a, b) => Date.parse(a) - Date.parse(b)).at(-1); // never re-run what the log already shows as done
   return { snap: merged, applied: events.length };
 }
 

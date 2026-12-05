@@ -1,7 +1,8 @@
 // Public end-of-game recap, built from the event log and the stored votes. Pure: no Discord, no storage.
 // Public by design: tank names only. No Discord IDs, usernames or host flags. Jury votes stay private during the game
 // and are only revealed here, once the game has ended.
-const CAUSE = { attack: (by) => (by ? `eliminated by ${by}` : 'eliminated in an attack'), penalty: () => 'eliminated by the inactivity penalty', host: () => 'eliminated by the host', removed: () => 'removed from the game' };
+// With Show Killer off (the default) the recap names no killer and no cause for attacks and penalties, like the killfeed.
+const CAUSE = { attack: (by) => (by ? `eliminated by ${by}` : 'eliminated in an attack'), penalty: () => 'eliminated by inactivity', host: () => 'eliminated by the host', removed: () => 'removed from the game' };
 
 export function buildRecap(e) {
   const evs = e.events ?? [], name = (id) => e.players.get(id)?.name ?? 'a tank';
@@ -11,7 +12,7 @@ export function buildRecap(e) {
 
   const revivedAfter = (uid, idx) => evs.slice(idx + 1).some((ev) => ev.type === 'admin.revive' && ev.uid === uid);
   const kills = evs.map((ev, idx) => [ev, idx]).filter(([ev]) => ev.type === 'eliminate')
-    .map(([ev, idx], k) => ({ n: k + 1, victim: name(ev.uid), how: (CAUSE[ev.cause] ?? (() => 'eliminated'))(ev.by ? name(ev.by) : null), revived: revivedAfter(ev.uid, idx) }));
+    .map(([ev, idx], k) => ({ n: k + 1, victim: name(ev.uid), how: e.showKiller || !['attack', 'penalty'].includes(ev.cause) ? (CAUSE[ev.cause] ?? (() => 'eliminated'))(ev.by ? name(ev.by) : null) : 'eliminated', revived: revivedAfter(ev.uid, idx) }));
 
   const survivors = players.filter((p) => p.alive);
   const winners = kind === 'solo' ? players.filter((p) => p.placement === 1) : kind === 'peace' ? survivors : [];

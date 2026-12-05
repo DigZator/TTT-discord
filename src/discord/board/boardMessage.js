@@ -41,7 +41,7 @@ export class BoardMessageMethods {
     if (st.status === 'briefing') return `📋 **Briefing** — the map is open. The first operation window opens ${rel}.`;
     if (st.status === 'ended') return '🏁 **Final board** — the game has ended.';
     if (st.paused) return '⏸️ **PAUSED** — the host has paused the game. Nothing happens until it resumes.';
-    return e.inWindow() ? `🟢 **Operation window open** until ${e.endText()} · Day ${e.day()}` : `🔴 Window closed · next event ${rel} · Day ${e.day()}`;
+    return e.inWindow() ? `🟢 **Operation window open** until ${e.endStamp()} · Day ${e.day()}` : `🔴 Window closed · next event ${rel} · Day ${e.day()}`;
   }
 
   async updateBoard() {

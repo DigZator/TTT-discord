@@ -54,7 +54,7 @@ export class StructureMethods {
     await ensureCh('control', 'main-control', 'Host control panel', OW.hidden, hostCat);
     await ensureCh('logger', 'masterlogger', 'Every action, public and private', OW.hidden, hostCat);
     const archiveCat = await ensureCat('ARCHIVE');
-    await ensureCh('results', 'game-results', 'Archived game records (host only for now)', OW.hidden, archiveCat);
+    await ensureCh('results', 'game-results', 'Results of finished games (public, read-only). Full archives are in the host-only #game-NNN-archive channels', OW.readOnly, archiveCat);
     this.saveInfra();
 
     if (full) {
@@ -64,7 +64,7 @@ export class StructureMethods {
       if (created.size) await this.syncContent([...created]); // only channels that were just recreated (they are empty)
       for (const n of repaired) { // rooms or dashboard threads that were recreated: give them their cards back
         const rec = this.room(n); if (!rec?.uid) continue;
-        this.queueRename(n); this.queueProfile(n); if (this.released) this.touch(rec.uid, true);
+        this.queueRename(n); this.queueProfile(n); this.touch(rec.uid, true);
       }
     }
     if (full || created.has('victory')) await this.updateVictoryBoard(); // a new channel gets its board; existing ones are left alone in repair mode
@@ -87,8 +87,8 @@ export class StructureMethods {
       ch = await g.channels.create({ name: `player-${pad(n)}`, type: ChannelType.GuildText, parent: parent.id, topic: 'Private planning space. Only you and the host can see this.', permissionOverwrites: ow });
       rec.channel = ch.id; rec.thread = null; rec.dash = null; rec.profile = null; fixed.push(`#player-${pad(n)}`); repaired.add(n);
     } else if (resetPerms) await ch.permissionOverwrites.set(ow);
-    // Dashboard threads only exist once the map is released; repair a missing one if the game is already past that point.
-    if (this.released && rec.uid) { const before = rec.thread; await this.ensureDashThread(n); if (rec.thread !== before) { repaired.add(n); if (before) fixed.push(`dashboard thread of room ${pad(n)}`); } }
+    // Dashboard threads exist from /join (CF-11); repair a missing one.
+    if (rec.uid) { const before = rec.thread; await this.ensureDashThread(n); if (rec.thread !== before) { repaired.add(n); if (before) fixed.push(`dashboard thread of room ${pad(n)}`); } }
     return ch;
   }
 }

@@ -56,6 +56,8 @@ Tanks eliminated at the same moment by the penalty share the best rank of their 
 
 **Manhattan distance:** distance counted as |dx| + |dy|, with no diagonal shortcuts. Range uses it.
 
+**Moving several tiles:** each tile is checked separately. If a tile is blocked, off the grid or you run out of AP, that tile and the rest of the move fail; the tiles before it stand and cost AP. If the first tile fails, nothing happens and nothing is spent.
+
 **Successful action:** any accepted action (move, attack, heal, invest, transfer or pass). It counts as activity for the inactivity penalty.
 
 **Inactivity penalty:** −1 heart at the end of a window for every tank that took no successful action.

@@ -7,3 +7,5 @@
 5. **Alliances are private but not secret from the host.** The host and the bot can read alliance threads for moderation and archiving.
 6. **The host's rulings are final.** Questions go in `#faq`.
 7. **Spectators** can read the board, killfeed and world forum, but cannot play or join alliances.
+
+**Records.** The Host keeps a full transcript of the game, including private rooms and alliance threads, in a Host-only archive after the game ends.

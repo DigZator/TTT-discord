@@ -6,13 +6,14 @@ import { PanelMethods } from './panel.js';
 import { ArchiveMethods } from './archive.js';
 import { HandlerMethods } from './handler.js';
 import { ReplayMethods } from './replay.js';
+import { ReplayExportMethods } from './replayExport.js';
 
 export class Host {
   constructor(server) { this.s = server; this.ui = new Map(); this.dirty = true; }
 
   get e() { return this.s.engine; }
 
-  start() { setInterval(() => this.refresh().catch((e) => this.s.error(e, 'host-panel')), 15000); }
+  start() { this.loadArchiveJob().catch((e) => this.s.error(e, 'archive-resume')); setInterval(() => this.refresh().catch((e) => this.s.error(e, 'host-panel')), 15000); }
 
   clock() {
     const e = this.e;
@@ -31,4 +32,4 @@ export class Host {
   }
 }
 
-mixin(Host, PanelMethods, ArchiveMethods, HandlerMethods, ReplayMethods);
+mixin(Host, PanelMethods, ArchiveMethods, HandlerMethods, ReplayMethods, ReplayExportMethods);

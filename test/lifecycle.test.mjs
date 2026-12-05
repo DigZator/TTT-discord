@@ -61,12 +61,11 @@ test('start at or after 8 PM opens the map immediately', async () => {
   assert.equal(e.nextEventTime().setZone(TZ).toFormat('ccc HH:mm'), 'Tue 18:00');
 });
 
-test('1 AM start: map opens 8 PM same day, activation next day 6 PM', async () => {
+test('1 AM start (before the 06:00 cut-off, CF-07): the map opens at once, the first window is the same day 6 PM', async () => {
   at('2026-12-08T01:00:00');
   const { e } = await make(); await e.start({});
-  assert.equal(e.state.status, 'scheduled');
-  at('2026-12-08T20:00:01'); await tick(e);
-  assert.equal(e.nextEventTime().setZone(TZ).toFormat('ccc HH:mm'), 'Wed 18:00');
+  assert.equal(e.state.status, 'briefing');
+  assert.equal(e.nextEventTime().setZone(TZ).toFormat('ccc HH:mm'), 'Tue 18:00');
 });
 
 test('fewer than max players needs confirmation; below minimum is refused', async () => {
@@ -78,47 +77,7 @@ test('fewer than max players needs confirmation; below minimum is refused', asyn
   assert.equal((await b.e.start({ confirmed: true })).ok, false);
 });
 
-test('pause across the map release: the map opens as soon as the game resumes', async () => {
-  at('2026-12-07T15:00:00');
-  const { e } = await make(); await e.start({});
-  at('2026-12-07T19:00:00'); await e.pause();
-  at('2026-12-07T22:00:00'); await tick(e); assert.equal(e.state.status, 'scheduled', 'frozen while paused');
-  await e.resume(); await tick(e);
-  assert.equal(e.state.status, 'briefing');
-});
-
-test('briefing whose first window passed during a pause activates on resume', async () => {
-  at('2026-12-07T21:00:00');
-  const { e } = await make(); await e.start({});
-  at('2026-12-08T10:00:00'); await e.pause();
-  at('2026-12-08T19:00:00'); await e.resume(); await tick(e);
-  assert.equal(e.state.status, 'active');
-});
-
-test('paused at 6:30 PM, resumed 9:00 PM: window is closed, no actions, penalty skipped', async () => {
-  at('2026-12-07T21:00:00');
-  const { e, posts } = await make(); await e.start({});
-  at('2026-12-08T18:00:05'); await tick(e); assert.equal(e.state.status, 'active');
-  at('2026-12-08T18:30:00'); await e.pause();
-  at('2026-12-08T21:00:00'); await e.resume(); await tick(e);
-  assert.equal(e.inWindow(), false);
-  assert.match((await e.pass('u1')).msg, /Outside the operation window/);
-  for (const p of e.players.values()) assert.equal(p.hearts, 3, 'no penalty for a window that was paused');
-  assert.ok(posts.some((x) => /skipped/.test(x.t)));
-  at('2026-12-09T18:00:05'); await tick(e); // next day proceeds normally
-  assert.equal(e.inWindow(), true); assert.ok((await e.pass('u1')).ok);
-});
-
-test('paused before the window, resumed inside it: AP is caught up and the window is open', async () => {
-  at('2026-12-07T21:00:00');
-  const { e } = await make(); await e.start({});
-  at('2026-12-08T18:00:05'); await tick(e);
-  at('2026-12-09T17:00:00'); await tick(e); await e.pause();
-  const before = e.players.get('u1').ap;
-  at('2026-12-09T18:30:00'); await e.resume(); await tick(e);
-  assert.equal(e.players.get('u1').ap, before + 1);
-  assert.equal(e.inWindow(), true); assert.ok((await e.pass('u1')).ok);
-});
+// Pause and resume are covered in test/pause.test.mjs (shift and skip modes).
 
 test('schedule is editable: window, reminders, tally and map release', async () => {
   at('2026-12-07T10:00:00');
@@ -273,7 +232,7 @@ test('a successful attack rejects pending peace', async () => {
   const { e } = await game(3);
   at('2026-12-08T18:30:00'); await e.adminEliminate('u3'); await e.declarePeace('u1');
   assert.equal(e.state.peaceActive, true);
-  const a = e.players.get('u1'), b = e.players.get('u2'); b.x = a.x; b.y = (a.y + 1) % 16; a.ap = 3;
+  const a = e.players.get('u1'), b = e.players.get('u2'); b.x = a.x; b.y = a.y === 0 ? 1 : a.y - 1; a.ap = 3;
   assert.ok((await e.attack('u1', 'u2')).ok);
   assert.equal(e.state.peaceActive, false);
 });

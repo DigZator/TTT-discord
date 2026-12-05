@@ -1,8 +1,8 @@
-// Map release: opens the alliance forum and creates the dashboard threads.
+// Map release: opens the alliance forum and refreshes the dashboards (the threads themselves are created at /join).
 import { ChannelType, ThreadAutoArchiveDuration } from 'discord.js';
 
 export class ReleaseMethods {
-  /** True once the map has been released (Briefing, Active, Ended): dashboards exist from then until reset. */
+  /** True once the map has been released (Briefing, Active, Ended): the map and identity exist from then until reset. */
   get released() { return ['briefing', 'active', 'ended'].includes(this.engine.state.status); }
 
   async ensureDashThread(n) {
@@ -17,7 +17,7 @@ export class ReleaseMethods {
     return th;
   }
 
-  /** Engine hook, fired when the map is released (Scheduled -> Briefing): open the alliance forum, create the dashboards. */
+  /** Engine hook, fired when the map is released (Scheduled -> Briefing): open the alliance forum, refresh the dashboards. */
   async releaseMap() {
     try {
       const wasOpen = this.infra.allianceOpen;

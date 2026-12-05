@@ -3,7 +3,7 @@
 import { READABLE_VERSIONS } from '../engine/schema.js';
 
 export const emptyReplay = () => ({
-  state: { status: 'lobby', round: 0, grid: null, voteOpen: false, paused: false, peaceActive: false, peaceUsed: false, peaceAt: null, peaceBy: null, pendingBonus: {}, elimSeq: 0, endedAt: null },
+  state: { status: 'lobby', round: 0, grid: null, voteOpen: false, paused: false, peaceActive: false, peaceUsed: false, peaceAt: null, peaceBy: null, pendingBonus: {}, elimSeq: 0, endedAt: null, shiftMs: 0, skipDay: null },
   players: new Map(), names: new Map(),
 });
 

@@ -1,10 +1,10 @@
 // Tank colours: one fixed colour per player slot (room number), so a tank keeps its colour for the whole game.
-// Slots are never reshuffled when players leave. Pink is the 16th entry and is only reached if the player cap is raised to 16.
+// Slots are never reshuffled when players leave. Light Gray is the 16th entry (spare) and is only reached if the player cap is raised to 16.
 export const TANK_COLORS = [
-  { name: 'White', hex: '#F9FFFE' }, { name: 'Light Gray', hex: '#9D9D97' }, { name: 'Gray', hex: '#474F52' }, { name: 'Black', hex: '#1D1D21' },
-  { name: 'Brown', hex: '#835432' }, { name: 'Red', hex: '#B02E26' }, { name: 'Orange', hex: '#F9801D' }, { name: 'Yellow', hex: '#FED83D' },
-  { name: 'Lime', hex: '#80C71F' }, { name: 'Green', hex: '#5E7C16' }, { name: 'Cyan', hex: '#169C9C' }, { name: 'Light Blue', hex: '#3AB3DA' },
-  { name: 'Blue', hex: '#3C44AA' }, { name: 'Purple', hex: '#8932B8' }, { name: 'Magenta', hex: '#C74EBD' }, { name: 'Pink', hex: '#F38BAA' },
+  { name: 'White', hex: '#F9FFFE' }, { name: 'Gray', hex: '#474F52' }, { name: 'Black', hex: '#1D1D21' }, { name: 'Brown', hex: '#835432' },
+  { name: 'Red', hex: '#B02E26' }, { name: 'Orange', hex: '#F9801D' }, { name: 'Yellow', hex: '#FED83D' }, { name: 'Lime', hex: '#80C71F' },
+  { name: 'Green', hex: '#5E7C16' }, { name: 'Cyan', hex: '#169C9C' }, { name: 'Light Blue', hex: '#3AB3DA' }, { name: 'Blue', hex: '#3C44AA' },
+  { name: 'Purple', hex: '#8932B8' }, { name: 'Magenta', hex: '#C74EBD' }, { name: 'Pink', hex: '#F38BAA' }, { name: 'Light Gray', hex: '#9D9D97' }, // the 16th (spare) colour
 ];
 
 /** Colour of slot n (1-based). */

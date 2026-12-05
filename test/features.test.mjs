@@ -37,7 +37,7 @@ test('colour table: 16 unique colours, slots wrap, labels readable', () => {
   assert.equal(TANK_COLORS.length, 16);
   assert.equal(new Set(TANK_COLORS.map((c) => c.hex)).size, 16);
   assert.equal(new Set(TANK_COLORS.map((c) => c.name)).size, 16);
-  assert.equal(colorForSlot(1).name, 'White'); assert.equal(colorForSlot(15).name, 'Magenta'); assert.equal(colorForSlot(16).name, 'Pink'); assert.equal(colorForSlot(17).name, 'White');
+  assert.equal(colorForSlot(1).name, 'White'); assert.equal(colorForSlot(2).name, 'Gray'); assert.equal(colorForSlot(15).name, 'Pink'); assert.equal(colorForSlot(16).name, 'Light Gray'); assert.equal(colorForSlot(17).name, 'White');
   assert.equal(textOn('#F9FFFE'), '#111111'); assert.equal(textOn('#1D1D21'), '#ffffff');
   assert.notEqual(embedColor(colorForSlot(4)), 0, 'pure black is nudged so Discord still shows a stripe');
 });

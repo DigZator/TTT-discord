@@ -36,7 +36,7 @@ export class GovernanceMethods {
     if (st.paused) return fail('The game is paused by the host.');
     const p = this.players.get(uid);
     if (!p || p.alive) return fail('Only eliminated players can vote.');
-    if (!st.voteOpen) return fail(`Voting is closed until ${this.startText()}.`);
+    if (!st.voteOpen) return fail(`Voting is closed until ${this.startStamp()}.`);
     const t = this.players.get(tid);
     if (!t || !t.alive) return fail('You can only vote for a living tank (this did not use your vote).');
     const round = (this.votes[st.round] ??= {});

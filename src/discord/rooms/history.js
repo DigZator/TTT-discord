@@ -17,6 +17,7 @@ export class HistoryMethods {
       for (const l of lines) q.push(`<t:${Math.floor(new Date(ev.ts).getTime() / 1000)}:T> ${l}`);
     }
     if (BACKUP_ON.has(ev.type)) this.backupSoon(ev.type);
+    if (ev.type === 'game.end') setImmediate(() => this.host?.exportReplayFile('game end').catch((e) => this.error(e, 'replay export'))); // after the engine lock is released; the export takes it itself
   }
 
   /** Sends queued history lines to the player rooms (one message per tank per pass, newest last). */

@@ -12,7 +12,7 @@ export class BackupMethods {
 
   async backupWorker() {
     if (!this.ready) return;
-    const now = Date.now(), e = this.engine, every = Number(this.env.BACKUP_INTERVAL_HOURS || 6) * HOUR;
+    const now = Date.now(), e = this.engine, every = Number(this.env.BACKUP_INTERVAL_HOURS || 24) * HOUR;
     if (this.backupWanted && now - this.backupWanted.at >= 30e3) { const r = this.backupWanted.reason; this.backupWanted = null; await this.runBackup(r); return; }
     if (e.state.status === 'lobby' && !e.players.size) return; // nothing worth saving
     if (now - this.lastBackupAt >= every) await this.runBackup(this.lastBackupAt ? 'scheduled' : 'startup');
